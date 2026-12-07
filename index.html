@@ -4,7 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Controle de Gastos</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>" />
+  <link rel="icon" type="image/svg+xml" href="img/logo.svg" />
+  <link rel="apple-touch-icon" href="img/icone-180.png" />
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#1f7a55" />
   <link rel="stylesheet" href="css/style.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -15,7 +18,7 @@
   <!-- ================= LOGIN ================= -->
   <section id="tela-login" class="tela-login oculto">
     <form id="form-login" class="card-login">
-      <div class="logo-login">💰</div>
+      <img src="img/logo.svg" alt="Logo MB" class="logo-login" />
       <h1>Controle de Gastos</h1>
       <p class="sub">Entre com seu usuário e senha</p>
       <label>Usuário
@@ -35,7 +38,7 @@
   <!-- ================= APP ================= -->
   <div id="app" class="oculto">
     <header class="topo">
-      <div class="marca">💰 <span>Controle de Gastos</span></div>
+      <div class="marca"><img src="img/logo.svg" alt="" class="logo-topo" /> <span>Controle de Gastos</span></div>
       <div class="mes-nav">
         <button id="mes-ant" class="btn-icone" title="Mês anterior">‹</button>
         <input id="mes-atual" type="month" />

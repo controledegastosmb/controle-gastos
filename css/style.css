@@ -56,7 +56,7 @@ code { background: #f1efe6; padding: 1px 5px; border-radius: 4px; }
   border-radius: 18px; box-shadow: 0 10px 40px rgba(0,0,0,.25);
   display: flex; flex-direction: column; gap: 14px;
 }
-.logo-login { font-size: 46px; text-align: center; }
+.logo-login { width: 130px; height: 130px; margin: 0 auto -4px; display: block; filter: drop-shadow(0 4px 8px rgba(0,0,0,.18)); }
 .card-login h1 { margin: 0; text-align: center; font-size: 22px; }
 .sub { margin: 0; text-align: center; color: var(--suave); }
 label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; color: var(--suave); }
@@ -81,7 +81,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid #9fd3bc; border-c
   padding: 10px 20px; background: var(--verde); color: #fff; flex-wrap: wrap;
   box-shadow: 0 2px 8px rgba(0,0,0,.15);
 }
-.marca { font-weight: 700; font-size: 18px; }
+.marca { font-weight: 700; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+.logo-topo { width: 42px; height: 42px; background: #fff; border-radius: 10px; padding: 2px; }
 .mes-nav { display: flex; align-items: center; gap: 8px; }
 .mes-nav input { width: 165px; padding: 7px 10px; font-weight: 600; }
 .topo-acoes { display: flex; align-items: center; gap: 8px; }

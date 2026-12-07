@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">
+  <defs>
+    <linearGradient id="b5" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d8f3dc"/><stop offset="1" stop-color="#95d5b2"/></linearGradient>
+    <linearGradient id="o5" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe28a"/><stop offset="1" stop-color="#c98a06"/></linearGradient>
+  </defs>
+  <!-- cédula de fundo -->
+  <rect x="16" y="56" width="168" height="96" rx="10" fill="#1b4332" transform="rotate(-8 100 104)"/>
+  <rect x="16" y="52" width="168" height="96" rx="10" fill="url(#b5)" stroke="#1b4332" stroke-width="3"/>
+  <rect x="26" y="62" width="148" height="76" rx="6" fill="none" stroke="#2d6a4f" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <text x="38" y="82" font-family="Arial Black, Arial" font-weight="900" font-size="14" fill="#2d6a4f">R$</text>
+  <text x="162" y="132" text-anchor="end" font-family="Arial Black, Arial" font-weight="900" font-size="14" fill="#2d6a4f">R$</text>
+  <!-- oval central -->
+  <ellipse cx="100" cy="100" rx="40" ry="34" fill="#1b4332"/>
+  <ellipse cx="100" cy="100" rx="35" ry="29" fill="none" stroke="url(#o5)" stroke-width="2"/>
+  <text x="100" y="113" text-anchor="middle" font-family="Georgia, serif" font-weight="700" font-size="34" fill="url(#o5)">MB</text>
+  <!-- moeda na frente -->
+  <g transform="translate(160 154)">
+    <circle r="22" fill="url(#o5)" stroke="#8a5a06" stroke-width="2"/>
+    <circle r="16" fill="none" stroke="#8a5a06" stroke-width="1" opacity=".6"/>
+    <text y="9" text-anchor="middle" font-family="Arial Black, Arial" font-weight="900" font-size="24" fill="#7a4d00">$</text>
+  </g>
+</svg>
