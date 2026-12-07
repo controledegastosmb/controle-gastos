@@ -1,0 +1,51 @@
+-- ============================================================
+--  CONTROLE DE GASTOS — estrutura do banco (Supabase)
+--  Cole tudo no Supabase > SQL Editor > New query > Run
+-- ============================================================
+
+create extension if not exists pgcrypto;
+
+-- ---------- Categorias ----------
+create table if not exists public.categorias (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  nome       text not null,
+  icone      text,
+  cor        text default '#2e7d5b',
+  ordem      int  default 999,
+  created_at timestamptz default now()
+);
+
+-- ---------- Despesas ----------
+create table if not exists public.despesas (
+  id              uuid primary key default gen_random_uuid(),
+  user_id         uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  descricao       text not null,
+  categoria_id    uuid references public.categorias(id) on delete set null,
+  valor           numeric(12,2) not null check (valor >= 0),
+  vencimento      date not null,
+  pago            boolean not null default false,
+  data_pagamento  date,
+  forma_pagamento text,
+  fixa            boolean not null default false,
+  parcela         int default 1,
+  total_parcelas  int default 1,
+  grupo_parcela   uuid,
+  observacao      text,
+  created_at      timestamptz default now()
+);
+
+create index if not exists despesas_user_venc_idx on public.despesas (user_id, vencimento);
+create index if not exists despesas_grupo_idx     on public.despesas (grupo_parcela);
+
+-- ---------- Segurança: cada usuário só vê os próprios dados ----------
+alter table public.categorias enable row level security;
+alter table public.despesas   enable row level security;
+
+drop policy if exists "categorias_do_usuario" on public.categorias;
+create policy "categorias_do_usuario" on public.categorias
+  for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+drop policy if exists "despesas_do_usuario" on public.despesas;
+create policy "despesas_do_usuario" on public.despesas
+  for all using (user_id = auth.uid()) with check (user_id = auth.uid());

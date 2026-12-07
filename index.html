@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Controle de Gastos</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>" />
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="js/config.js"></script>
+</head>
+<body>
+
+  <!-- ================= LOGIN ================= -->
+  <section id="tela-login" class="tela-login oculto">
+    <form id="form-login" class="card-login">
+      <div class="logo-login">💰</div>
+      <h1>Controle de Gastos</h1>
+      <p class="sub">Entre com seu usuário e senha</p>
+      <label>Usuário
+        <input id="login-usuario" type="text" autocomplete="username" placeholder="ex.: marcelo.melo" required />
+      </label>
+      <label>Senha
+        <div class="campo-senha">
+          <input id="login-senha" type="password" autocomplete="current-password" required />
+          <button type="button" class="olho" data-alvo="login-senha" title="Mostrar/ocultar senha">👁</button>
+        </div>
+      </label>
+      <button type="submit" class="btn btn-primario largo">Entrar</button>
+      <p id="login-erro" class="erro"></p>
+    </form>
+  </section>
+
+  <!-- ================= APP ================= -->
+  <div id="app" class="oculto">
+    <header class="topo">
+      <div class="marca">💰 <span>Controle de Gastos</span></div>
+      <div class="mes-nav">
+        <button id="mes-ant" class="btn-icone" title="Mês anterior">‹</button>
+        <input id="mes-atual" type="month" />
+        <button id="mes-prox" class="btn-icone" title="Próximo mês">›</button>
+      </div>
+      <div class="topo-acoes">
+        <span id="usuario-nome" class="usuario"></span>
+        <button id="btn-senha" class="btn btn-leve" title="Trocar senha">🔑</button>
+        <button id="btn-sair" class="btn btn-leve">Sair</button>
+      </div>
+    </header>
+
+    <div id="aviso-local" class="aviso oculto">
+      ⚠️ <b>Modo local:</b> os dados ficam salvos só neste navegador. Para usar on-line (celular e computador), preencha o Supabase em <code>js/config.js</code>.
+    </div>
+
+    <main class="conteudo">
+      <!-- Indicadores -->
+      <section class="indicadores">
+        <div class="ind"><span>Total do mês</span><b id="ind-total">R$ 0,00</b><small id="ind-qtd">0 despesas</small></div>
+        <div class="ind ok"><span>Pago</span><b id="ind-pago">R$ 0,00</b><small id="ind-pago-pct">0%</small></div>
+        <div class="ind alerta"><span>A pagar</span><b id="ind-apagar">R$ 0,00</b><small id="ind-apagar-qtd">0 contas</small></div>
+        <div class="ind perigo"><span>Vencidas</span><b id="ind-vencidas">R$ 0,00</b><small id="ind-vencidas-qtd">0 contas</small></div>
+      </section>
+
+      <!-- Abas -->
+      <nav class="abas">
+        <button class="aba ativa" data-aba="resumo">📊 Dashboard</button>
+        <button class="aba" data-aba="despesas">📋 Despesas</button>
+        <button class="aba" data-aba="categorias">🏷️ Categorias</button>
+      </nav>
+
+      <!-- ===== Aba Despesas ===== -->
+      <section id="aba-despesas" class="painel oculto">
+        <div class="atalhos-titulo">Lançamento rápido — toque na categoria:</div>
+        <div id="atalhos" class="atalhos"></div>
+        <div class="barra-acoes">
+          <button id="btn-nova" class="btn btn-primario">+ Nova despesa</button>
+          <button id="btn-copiar-fixas" class="btn btn-leve" title="Copia as despesas marcadas como fixas do mês anterior para este mês">🔁 Copiar fixas do mês anterior</button>
+          <button id="btn-exportar" class="btn btn-leve">⬇️ Exportar (CSV)</button>
+        </div>
+        <div class="filtros">
+          <input id="f-busca" type="search" placeholder="Buscar descrição..." />
+          <select id="f-categoria"><option value="">Todas as categorias</option></select>
+          <select id="f-status">
+            <option value="">Todos os status</option>
+            <option value="pendente">A pagar</option>
+            <option value="vencida">Vencidas</option>
+            <option value="pago">Pagas</option>
+          </select>
+        </div>
+
+        <div class="tabela-wrap">
+          <table class="tabela">
+            <thead>
+              <tr>
+                <th class="c-check">Pago</th>
+                <th>Vencimento</th>
+                <th>Descrição</th>
+                <th>Categoria</th>
+                <th>Forma</th>
+                <th class="dir">Valor</th>
+                <th>Status</th>
+                <th class="c-acoes"></th>
+              </tr>
+            </thead>
+            <tbody id="lista-despesas"></tbody>
+            <tfoot>
+              <tr><td colspan="5" class="dir"><b>Total filtrado</b></td><td class="dir"><b id="total-filtrado">R$ 0,00</b></td><td colspan="2"></td></tr>
+            </tfoot>
+          </table>
+          <p id="lista-vazia" class="vazio oculto">Nenhuma despesa neste mês. Clique em <b>+ Nova despesa</b> para começar.</p>
+        </div>
+      </section>
+
+      <!-- ===== Aba Resumo ===== -->
+      <section id="aba-resumo" class="painel">
+        <div id="destaques" class="destaques"></div>
+        <div class="grade-resumo">
+          <div class="card">
+            <h3>Com o que mais gastei no mês</h3>
+            <div class="grafico"><canvas id="graf-categorias"></canvas></div>
+          </div>
+          <div class="card">
+            <h3>Ranking do mês <small class="leg">comparado ao mês anterior</small></h3>
+            <table class="tabela compacta sem-card">
+              <thead><tr><th>#</th><th>Categoria</th><th class="dir">Valor</th><th class="dir">%</th><th class="dir">vs. mês ant.</th></tr></thead>
+              <tbody id="tab-resumo-cat"></tbody>
+            </table>
+          </div>
+          <div class="card largo-total">
+            <h3>Gastos por categoria — últimos 12 meses <small class="leg">clique numa barra para abrir o mês</small></h3>
+            <div class="grafico alto"><canvas id="graf-meses"></canvas></div>
+          </div>
+          <div class="card largo-total">
+            <h3>🏆 Onde mais gastei em cada mês</h3>
+            <table class="tabela compacta sem-card">
+              <thead><tr><th>Mês</th><th class="dir">Total</th><th>Maior gasto</th><th class="dir">Valor</th><th class="dir">% do mês</th><th>2º lugar</th></tr></thead>
+              <tbody id="tab-campeas"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Aba Categorias ===== -->
+      <section id="aba-categorias" class="painel oculto">
+        <form id="form-categoria" class="form-linha">
+          <input id="cat-icone" type="text" maxlength="4" placeholder="🏷️" class="campo-icone" title="Emoji (opcional)" />
+          <input id="cat-nome" type="text" placeholder="Nome da nova categoria" required />
+          <input id="cat-cor" type="color" value="#2e7d5b" title="Cor" />
+          <button class="btn btn-primario">+ Adicionar</button>
+        </form>
+        <ul id="lista-categorias" class="lista-cat"></ul>
+      </section>
+    </main>
+  </div>
+
+  <!-- ================= MODAL DESPESA ================= -->
+  <div id="modal-despesa" class="modal oculto">
+    <form id="form-despesa" class="modal-caixa">
+      <h2 id="titulo-modal">Nova despesa</h2>
+      <input type="hidden" id="d-id" />
+      <div class="grade-form">
+        <label class="col2">Descrição
+          <input id="d-descricao" type="text" required placeholder="ex.: Conta de luz, Fatura Nubank..." />
+        </label>
+        <label>Categoria
+          <select id="d-categoria" required></select>
+        </label>
+        <label>Forma de pagamento
+          <select id="d-forma">
+            <option value="">—</option>
+            <option>Pix</option>
+            <option>Boleto</option>
+            <option>Débito automático</option>
+            <option>Cartão de crédito</option>
+            <option>Cartão de débito</option>
+            <option>Dinheiro</option>
+            <option>Transferência</option>
+          </select>
+        </label>
+        <label><span id="lbl-valor">Valor (R$)</span>
+          <input id="d-valor" type="text" inputmode="decimal" required placeholder="0,00" />
+        </label>
+        <label>Vencimento
+          <input id="d-vencimento" type="date" required />
+        </label>
+        <label id="bloco-parcelas">Parcelas
+          <input id="d-parcelas" type="number" min="1" max="72" value="1" />
+        </label>
+        <label class="check">
+          <input id="d-fixa" type="checkbox" /> Despesa fixa (repete todo mês)
+        </label>
+        <label class="check">
+          <input id="d-pago" type="checkbox" /> Já está paga
+        </label>
+        <label id="bloco-data-pag">Data do pagamento
+          <input id="d-data-pag" type="date" />
+        </label>
+        <label class="col2">Observação
+          <textarea id="d-obs" rows="2" placeholder="Opcional"></textarea>
+        </label>
+      </div>
+      <p id="info-parcela" class="info oculto"></p>
+      <div class="modal-botoes">
+        <button type="button" class="btn btn-leve" data-fechar>Cancelar</button>
+        <button type="submit" class="btn btn-primario">Salvar</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ================= MODAL CONFIRMAÇÃO ================= -->
+  <div id="modal-confirma" class="modal oculto">
+    <div class="modal-caixa pequena">
+      <h2 id="conf-titulo">Confirmar</h2>
+      <p id="conf-texto"></p>
+      <div id="conf-botoes" class="modal-botoes coluna"></div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL SENHA ================= -->
+  <div id="modal-senha" class="modal oculto">
+    <form id="form-senha" class="modal-caixa pequena">
+      <h2>Trocar senha</h2>
+      <label>Nova senha
+        <div class="campo-senha">
+          <input id="nova-senha" type="password" minlength="6" required />
+          <button type="button" class="olho" data-alvo="nova-senha">👁</button>
+        </div>
+      </label>
+      <label>Repita a nova senha
+        <div class="campo-senha">
+          <input id="nova-senha2" type="password" minlength="6" required />
+          <button type="button" class="olho" data-alvo="nova-senha2">👁</button>
+        </div>
+      </label>
+      <p id="senha-msg" class="erro"></p>
+      <div class="modal-botoes">
+        <button type="button" class="btn btn-leve" data-fechar>Cancelar</button>
+        <button type="submit" class="btn btn-primario">Salvar</button>
+      </div>
+    </form>
+  </div>
+
+  <button id="fab-nova" class="fab oculto" title="Nova despesa">+</button>
+  <div id="toast" class="toast"></div>
+
+  <script src="js/app.js"></script>
+</body>
+</html>
