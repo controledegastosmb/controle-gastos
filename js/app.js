@@ -170,8 +170,7 @@
 
   // ---------------- Autenticação ----------------
   function emailDoUsuario(u) {
-    u = u.trim();
-    if (u.includes("@")) return u;
+    u = u.trim().toLowerCase();
     const dom = (CFG.DOMINIO_EMAIL || "").trim();
     return u + (dom.startsWith("@") ? dom : "@" + dom);
   }
@@ -198,15 +197,29 @@
   $("form-login").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     $("login-erro").textContent = "";
+    const usuarioDigitado = $("login-usuario").value.trim();
+    if (!usuarioDigitado || usuarioDigitado.includes("@") || /\s/.test(usuarioDigitado)) {
+      $("login-erro").textContent = "Digite somente o nome de usuário (ex.: marcelo.melo), sem e-mail.";
+      $("login-usuario").focus();
+      return;
+    }
     const btn = ev.submitter || ev.target.querySelector("button[type=submit]");
     btn.disabled = true; btn.textContent = "Entrando...";
+    const emailLogin = emailDoUsuario(usuarioDigitado);
     const { data, error } = await sb.auth.signInWithPassword({
-      email: emailDoUsuario($("login-usuario").value),
+      email: emailLogin,
       password: $("login-senha").value
     });
     btn.disabled = false; btn.textContent = "Entrar";
     if (error) {
-      $("login-erro").textContent = "Usuário ou senha incorretos.";
+      const msg = (error.message || "").toLowerCase();
+      if (msg.includes("not confirmed")) {
+        $("login-erro").textContent = "Usuário ainda não confirmado no Supabase (marque Auto Confirm User).";
+      } else if (msg.includes("invalid login") || msg.includes("invalid credentials")) {
+        $("login-erro").textContent = "Usuário ou senha incorretos.";
+      } else {
+        $("login-erro").textContent = "Erro ao entrar: " + error.message;
+      }
       return;
     }
     $("usuario-nome").textContent = data.user.email.split("@")[0];
