@@ -324,7 +324,6 @@
       toast("Tabela de cartões não encontrada: rode o arquivo supabase/atualizar-cartoes.sql no Supabase.", true);
       E.cartoes = []; renderSelectsCartao(); renderCartoesLista(); return;
     }
-    if (!cs.length) cs = await DB.insert("cartoes", CARTOES_PADRAO.map((c, i) => ({ ...c, ordem: i })));
     cs.sort((a, b) => (a.ordem ?? 999) - (b.ordem ?? 999) || a.nome.localeCompare(b.nome));
     E.cartoes = cs;
     renderSelectsCartao();
@@ -334,7 +333,7 @@
   function renderSelectsCartao() {
     const opts = E.cartoes.map((c) => `<option value="${c.id}">💳 ${esc(c.nome)}</option>`).join("");
     const atualD = $("d-cartao").value;
-    $("d-cartao").innerHTML = opts || `<option value="">(cadastre um cartão)</option>`;
+    $("d-cartao").innerHTML = `<option value="">— escolha o cartão —</option>${opts}`;
     if (atualD) $("d-cartao").value = atualD;
     const atualF = $("f-cartao").value;
     $("f-cartao").innerHTML = `<option value="">Todos os cartões / formas</option>${opts}<option value="__cartao">💳 Qualquer cartão</option><option value="__outros">Sem cartão</option>`;
@@ -567,7 +566,7 @@
       if (c && /(água|agua|luz|gás|gas|internet|aluguel)/i.test(c.nome)) $("d-fixa").checked = true;
     }
     E.catTocada = !!d;
-    if (!d && E.cartoes.length && !$("d-cartao").value) $("d-cartao").value = E.cartoes[0].id;
+    if (!d) $("d-cartao").value = E.cartoes.length === 1 ? E.cartoes[0].id : "";
     atualizarCamposModal();
     mostrarIdentificado(null);
     abrirModal("modal-despesa");
@@ -619,8 +618,10 @@
     if (c && c.id === $("d-categoria").value) mostrarIdentificado(c);
   });
   $("btn-cartao-rapido").addEventListener("click", async () => {
-    const nome = (prompt("Nome do novo cartão (ex.: Nubank, Itaú):") || "").trim();
+    const nome = (prompt("Nome do cartão (ex.: Nubank, Itaú, Inter, Caixa):") || "").trim();
     if (!nome) return;
+    const ja = E.cartoes.find((c) => c.nome.toLowerCase() === nome.toLowerCase());
+    if (ja) { $("d-cartao").value = ja.id; return; }
     try {
       const [novo] = await DB.insert("cartoes", [{ nome, cor: "#7c3aed", ordem: E.cartoes.length }]);
       await carregarCartoes();
@@ -630,6 +631,9 @@
   });
 
   function atualizarCamposModal() {
+    // categoria "Cartão" sem forma escolhida -> já assume cartão de crédito
+    if (ehCatCartao(catPorId($("d-categoria").value)) && !$("d-forma").value) $("d-forma").value = FORMA_CARTAO;
+    if ($("d-forma").value === FORMA_CARTAO && !$("d-cartao").value && E.cartoes.length === 1) $("d-cartao").value = E.cartoes[0].id;
     $("bloco-cartao").classList.toggle("oculto", $("d-forma").value !== FORMA_CARTAO);
     $("bloco-data-pag").classList.toggle("oculto", !$("d-pago").checked);
     if ($("d-pago").checked && !$("d-data-pag").value) $("d-data-pag").value = hojeISO();
@@ -651,6 +655,16 @@
     ev.preventDefault();
     const valor = parseValor($("d-valor").value);
     if (isNaN(valor) || valor <= 0) { toast("Informe um valor válido.", true); $("d-valor").focus(); return; }
+    if ($("d-forma").value === FORMA_CARTAO && !$("d-cartao").value) {
+      if (!E.cartoes.length) {
+        toast("Cadastre primeiro o seu cartão: clique em “+ Novo” ao lado de “Qual cartão?”.", true);
+        $("btn-cartao-rapido").focus();
+      } else {
+        toast("Escolha qual cartão foi usado.", true);
+        $("d-cartao").focus();
+      }
+      return;
+    }
     const id = $("d-id").value;
     const pago = $("d-pago").checked;
     const base = {
