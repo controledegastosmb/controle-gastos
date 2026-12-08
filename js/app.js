@@ -33,6 +33,15 @@
     { nome: "Cartão 4", cor: "#be123c" }
   ];
   const FORMA_CARTAO = "Cartão de crédito";
+  // Histórico já pago (entra como PAGO automaticamente):
+  //  - cartão: faturas com vencimento até 10/12/2026 (compras até 03/12/2026)
+  //  - demais contas: vencimento antes de 01/12/2026
+  const CORTE_PAGOS_CARTAO = "2026-12-11";
+  const CORTE_PAGOS_OUTROS = "2026-12-01";
+  const marcarHistoricoPago = (l) => {
+    const corte = (l.cartao_id || l.forma_pagamento === FORMA_CARTAO) ? CORTE_PAGOS_CARTAO : CORTE_PAGOS_OUTROS;
+    return (!l.pago && l.vencimento < corte) ? { ...l, pago: true, data_pagamento: l.vencimento } : l;
+  };
 
   // Palavras da descrição -> categoria (pelo nome da categoria, sem acento)
   const REGRAS = [
@@ -775,7 +784,7 @@
       } else {
         const n = Math.max(1, Math.min(72, parseInt($("d-parcelas").value, 10) || 1));
         if (n === 1) {
-          await DB.insert("despesas", [{ ...base, parcela: 1, total_parcelas: 1 }]);
+          await DB.insert("despesas", [marcarHistoricoPago({ ...base, parcela: 1, total_parcelas: 1 })]);
         } else {
           const grupo = uuid();
           const linhas = [];
@@ -789,7 +798,7 @@
               parcela: i + 1, total_parcelas: n, grupo_parcela: grupo
             });
           }
-          await DB.insert("despesas", linhas);
+          await DB.insert("despesas", linhas.map(marcarHistoricoPago));
         }
         toast(n > 1 ? `${n} parcelas lançadas!` : "Despesa incluída!");
         // se lançou em outro mês, pula para ele
