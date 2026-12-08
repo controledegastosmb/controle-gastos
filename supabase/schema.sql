@@ -60,6 +60,8 @@ create table if not exists public.cartoes (
   nome       text not null,
   cor        text default '#7c3aed',
   ordem      int  default 999,
+  dia_fechamento int,
+  dia_vencimento int,
   created_at timestamptz default now()
 );
 
@@ -75,3 +77,5 @@ grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.cartoes    to authenticated;
 grant select, insert, update, delete on public.categorias to authenticated;
 grant select, insert, update, delete on public.despesas   to authenticated;
+
+alter table public.despesas add column if not exists data_compra date;

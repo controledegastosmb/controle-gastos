@@ -153,6 +153,8 @@
         <h3 class="sec-titulo">💳 Meus cartões</h3>
         <form id="form-cartao" class="form-linha">
           <input id="cartao-nome" type="text" placeholder="Nome do cartão (ex.: Nubank, Itaú, Inter...)" required />
+          <input id="cartao-fech" type="number" min="1" max="31" placeholder="Fecha dia" title="Dia de fechamento da fatura" class="campo-dia" />
+          <input id="cartao-venc" type="number" min="1" max="31" placeholder="Vence dia" title="Dia de vencimento da fatura" class="campo-dia" />
           <input id="cartao-cor" type="color" value="#7c3aed" title="Cor" />
           <button class="btn btn-primario">+ Adicionar cartão</button>
         </form>
@@ -203,10 +205,21 @@
             <button type="button" id="btn-cartao-rapido" class="btn btn-leve" title="Cadastrar novo cartão">+ Novo</button>
           </div>
         </label>
+        <label id="bloco-compra" class="oculto">Data da compra
+          <input id="d-data-compra" type="date" />
+        </label>
+        <div id="bloco-fatura" class="col2 fatura-info oculto">
+          <span id="fatura-texto"></span>
+          <span class="fatura-nav">
+            <button type="button" id="fat-ant" class="btn btn-leve" title="Fatura anterior">◀</button>
+            <button type="button" id="fat-prox" class="btn btn-leve" title="Próxima fatura">▶</button>
+          </span>
+          <small id="fatura-aviso" class="fatura-aviso oculto"></small>
+        </div>
         <label><span id="lbl-valor">Valor (R$)</span>
           <input id="d-valor" type="text" inputmode="decimal" required placeholder="0,00" />
         </label>
-        <label>Vencimento
+        <label><span id="lbl-venc">Vencimento</span>
           <input id="d-vencimento" type="date" required />
         </label>
         <label id="bloco-parcelas">Parcelas

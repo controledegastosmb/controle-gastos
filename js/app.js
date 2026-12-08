@@ -195,6 +195,38 @@
     hist: [],          // últimos 12 meses (para gráfico)
     graficos: {}
   };
+  // ---- Fatura do cartão ----
+  // compra antes do dia de fechamento -> fatura que fecha neste mês; no dia do fechamento ou depois -> próxima
+  function vencFatura(cartao, dataCompra) {
+    if (!cartao || !cartao.dia_fechamento || !cartao.dia_vencimento || !dataCompra) return null;
+    const F = +cartao.dia_fechamento, V = +cartao.dia_vencimento;
+    const [a, m, d] = dataCompra.split("-").map(Number);
+    let ymFecha = `${a}-${String(m).padStart(2, "0")}`;
+    if (d >= F) ymFecha = ymSoma(ymFecha, 1);
+    const ymVenc = V > F ? ymFecha : ymSoma(ymFecha, 1);
+    return diaNoMes(ymVenc, V);
+  }
+  function diaNoMes(ym, dia) {
+    const [a, m] = ym.split("-").map(Number);
+    const ultimo = new Date(a, m, 0).getDate();
+    return `${ym}-${String(Math.min(dia, ultimo)).padStart(2, "0")}`;
+  }
+  // período de compras da fatura que vence no mês ym
+  function periodoFatura(cartao, ym) {
+    if (!cartao || !cartao.dia_fechamento || !cartao.dia_vencimento) return null;
+    const F = +cartao.dia_fechamento, V = +cartao.dia_vencimento;
+    const ymFecha = V > F ? ym : ymSoma(ym, -1);
+    const fim = somaDias(diaNoMes(ymFecha, F), -1);
+    const ini = diaNoMes(ymSoma(ymFecha, -1), F);
+    return { ini, fim, venc: diaNoMes(ym, V) };
+  }
+  function somaDias(iso, n) {
+    const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+  const difMeses = (isoA, isoB) => { const [a1, m1] = isoA.split("-").map(Number), [a2, m2] = isoB.split("-").map(Number); return (a2 - a1) * 12 + (m2 - m1); };
+  const nomeMesAno = (iso) => `${MESES[+iso.slice(5, 7) - 1]}/${iso.slice(0, 4)}`;
+
   const cartaoPorId = (id) => E.cartoes.find((c) => c.id === id) || null;
   const catPorId = (id) => E.categorias.find((c) => c.id === id) || { nome: "Sem categoria", icone: "❔", cor: "#9ca3af" };
 
@@ -429,7 +461,7 @@
       const st = statusDe(d);
       const parc = d.total_parcelas > 1 ? `<span class="chip">${d.parcela}/${d.total_parcelas}</span>` : "";
       const fixa = d.fixa ? `<span class="chip fixa">fixa</span>` : "";
-      const obs = d.observacao ? `<small>${esc(d.observacao)}</small>` : "";
+      const obs = (d.data_compra ? `<small>🛍️ compra em ${dataBR(d.data_compra)}</small>` : "") + (d.observacao ? `<small>${esc(d.observacao)}</small>` : "");
       return `<tr class="${d.pago ? "paga" : ""}" data-id="${d.id}">
         <td class="c-check"><button class="toggle-pago ${d.pago ? "on" : ""}" data-acao="pagar" title="${d.pago ? "Marcar como não paga" : "Marcar como paga"}">${d.pago ? "✓" : ""}</button></td>
         <td class="td-venc">${dataBR(d.vencimento)}</td>
@@ -546,6 +578,9 @@
       $("d-categoria").value = d.categoria_id || E.categorias[0]?.id || "";
       $("d-forma").value = d.forma_pagamento || (d.cartao_id ? FORMA_CARTAO : "");
       if (d.cartao_id) $("d-cartao").value = d.cartao_id;
+      $("d-data-compra").value = d.data_compra || "";
+      const calc = vencFatura(cartaoPorId(d.cartao_id), d.data_compra);
+      E.ajusteFatura = calc ? difMeses(calc, d.vencimento) : 0;
       $("d-valor").value = valorParaCampo(d.valor);
       $("d-vencimento").value = d.vencimento;
       $("d-fixa").checked = !!d.fixa;
@@ -566,6 +601,7 @@
       if (c && /(água|agua|luz|gás|gas|internet|aluguel)/i.test(c.nome)) $("d-fixa").checked = true;
     }
     E.catTocada = !!d;
+    if (!d) { E.ajusteFatura = 0; $("d-data-compra").value = hojeISO(); }
     if (!d) $("d-cartao").value = E.cartoes.length === 1 ? E.cartoes[0].id : "";
     atualizarCamposModal();
     mostrarIdentificado(null);
@@ -614,6 +650,7 @@
   });
   $("d-forma").addEventListener("change", atualizarCamposModal);
   $("d-cartao").addEventListener("change", () => {
+    E.ajusteFatura = 0; atualizarFatura();
     const c = identificarCategoria($("d-descricao").value);
     if (c && c.id === $("d-categoria").value) mostrarIdentificado(c);
   });
@@ -621,14 +658,51 @@
     const nome = (prompt("Nome do cartão (ex.: Nubank, Itaú, Inter, Caixa):") || "").trim();
     if (!nome) return;
     const ja = E.cartoes.find((c) => c.nome.toLowerCase() === nome.toLowerCase());
-    if (ja) { $("d-cartao").value = ja.id; return; }
+    if (ja) { $("d-cartao").value = ja.id; E.ajusteFatura = 0; atualizarFatura(); return; }
+    const dias = perguntarDias();
     try {
-      const [novo] = await DB.insert("cartoes", [{ nome, cor: "#7c3aed", ordem: E.cartoes.length }]);
+      const [novo] = await DB.insert("cartoes", [{ nome, cor: "#7c3aed", ordem: E.cartoes.length, ...dias }]);
       await carregarCartoes();
       $("d-cartao").value = novo.id;
+      E.ajusteFatura = 0; atualizarFatura();
       toast("Cartão cadastrado!");
     } catch (e) { toast("Erro ao cadastrar cartão: " + e.message, true); }
   });
+
+  function atualizarFatura() {
+    const ehCartao = $("d-forma").value === FORMA_CARTAO;
+    const cartao = ehCartao ? cartaoPorId($("d-cartao").value) : null;
+    $("bloco-compra").classList.toggle("oculto", !ehCartao);
+    if (ehCartao && !$("d-data-compra").value) $("d-data-compra").value = hojeISO();
+    const base = vencFatura(cartao, $("d-data-compra").value);
+    if (!base) {
+      $("bloco-fatura").classList.toggle("oculto", !(ehCartao && cartao));
+      if (ehCartao && cartao) {
+        $("fatura-texto").innerHTML = `⚙️ Cadastre o <b>dia de fechamento e vencimento</b> deste cartão (aba Categorias e Cartões, ✏️) para o sistema calcular a fatura.`;
+        $("fatura-aviso").classList.add("oculto");
+      }
+      $("d-vencimento").disabled = false;
+      $("lbl-venc").textContent = "Vencimento";
+      return;
+    }
+    const venc = somaMeses(base, E.ajusteFatura || 0);
+    $("d-vencimento").value = venc;
+    $("d-vencimento").disabled = true;
+    $("lbl-venc").textContent = "Vencimento da fatura";
+    const n = parseInt($("d-parcelas").value, 10) || 1;
+    $("fatura-texto").innerHTML = `📅 Entra na fatura de <b>${nomeMesAno(venc)}</b> — vence em <b>${dataBR(venc)}</b>` +
+      (n > 1 && !$("d-id").value ? ` <small>(parcelas até ${nomeMesAno(somaMeses(venc, n - 1))})</small>` : "") +
+      (E.ajusteFatura ? ` <small>(ajustada manualmente)</small>` : "");
+    const dia = +$("d-data-compra").value.slice(8, 10);
+    const F = +cartao.dia_fechamento;
+    const perto = dia >= F - 1 && dia <= F + 2;
+    $("fatura-aviso").textContent = `⚠️ Compra perto do fechamento (dia ${String(F).padStart(2, "0")}). Se no app do cartão ela caiu em outra fatura, ajuste com ◀ ▶.`;
+    $("fatura-aviso").classList.toggle("oculto", !perto);
+    $("bloco-fatura").classList.remove("oculto");
+  }
+  $("d-data-compra").addEventListener("input", () => { E.ajusteFatura = 0; atualizarFatura(); });
+  $("fat-ant").addEventListener("click", () => { E.ajusteFatura = (E.ajusteFatura || 0) - 1; atualizarFatura(); });
+  $("fat-prox").addEventListener("click", () => { E.ajusteFatura = (E.ajusteFatura || 0) + 1; atualizarFatura(); });
 
   function atualizarCamposModal() {
     // categoria "Cartão" sem forma escolhida -> já assume cartão de crédito
@@ -648,6 +722,7 @@
     } else if (!editando) {
       $("info-parcela").classList.add("oculto");
     }
+    atualizarFatura();
   }
   ["d-pago", "d-parcelas", "d-valor"].forEach((id) => $(id).addEventListener("input", atualizarCamposModal));
 
@@ -677,7 +752,8 @@
       pago,
       data_pagamento: pago ? ($("d-data-pag").value || hojeISO()) : null,
       observacao: $("d-obs").value.trim() || null,
-      cartao_id: $("d-forma").value === FORMA_CARTAO ? ($("d-cartao").value || null) : null
+      cartao_id: $("d-forma").value === FORMA_CARTAO ? ($("d-cartao").value || null) : null,
+      data_compra: $("d-forma").value === FORMA_CARTAO ? ($("d-data-compra").value || null) : null
     };
     // se ficou na categoria "Cartão" mas a descrição indica o que foi pago, usa a categoria certa
     if (ehCatCartao(catPorId(base.categoria_id))) {
@@ -762,6 +838,7 @@
       await DB.insert("despesas", novas.map((d) => ({
         descricao: d.descricao, categoria_id: d.categoria_id, forma_pagamento: d.forma_pagamento,
         valor: d.valor, vencimento: somaMeses(d.vencimento, 1), fixa: true, pago: false, cartao_id: d.cartao_id || null,
+        data_compra: d.data_compra ? somaMeses(d.data_compra, 1) : null,
         data_pagamento: null, observacao: d.observacao, parcela: 1, total_parcelas: 1
       })));
       toast(`${novas.length} despesa(s) copiada(s)!`);
@@ -922,18 +999,19 @@
 
   function renderPainelCartoes() {
     const usaCartao = (d) => d.forma_pagamento === FORMA_CARTAO || !!d.cartao_id;
-    const grupos = E.cartoes.map((c) => ({ id: c.id, nome: c.nome, cor: c.cor, itens: E.despesas.filter((d) => d.cartao_id === c.id) }));
+    const grupos = E.cartoes.map((c) => ({ id: c.id, nome: c.nome, cor: c.cor, per: periodoFatura(c, E.mes), itens: E.despesas.filter((d) => d.cartao_id === c.id) }));
     const semId = E.despesas.filter((d) => usaCartao(d) && !cartaoPorId(d.cartao_id));
     if (semId.length) grupos.push({ id: "__semid", nome: "Cartão não informado", cor: "#6b7280", itens: semId });
     if (!grupos.length) { $("painel-cartoes").innerHTML = `<p class="vazio">Cadastre seus cartões na aba Categorias e Cartões.</p>`; return; }
     $("painel-cartoes").innerHTML = grupos.map((g) => {
       const tot = g.itens.reduce((s, d) => s + Number(d.valor), 0);
-      if (!tot) return `<div class="cartao-box vazio-c" style="--cor:${g.cor}"><div class="topo-c"><span class="nome-c">💳 ${esc(g.nome)}</span><span class="total-c">${fmt(0)}</span></div><div class="qtd-c">sem gastos neste mês</div></div>`;
+      const per = g.per ? `<div class="periodo-c">Fatura vence ${dataBR(g.per.venc)} · compras de ${dataBR(g.per.ini).slice(0, 5)} a ${dataBR(g.per.fim).slice(0, 5)}</div>` : "";
+      if (!tot) return `<div class="cartao-box vazio-c" style="--cor:${g.cor}"><div class="topo-c"><span class="nome-c">💳 ${esc(g.nome)}</span><span class="total-c">${fmt(0)}</span></div>${per}<div class="qtd-c">sem compras nesta fatura</div></div>`;
       const porCat = [...somaPorCategoria(g.itens).entries()].sort((a, b) => b[1] - a[1]);
       const pago = g.itens.filter((d) => d.pago).reduce((s, d) => s + Number(d.valor), 0);
       return `<div class="cartao-box" style="--cor:${g.cor}" data-cartao="${g.id}">
         <div class="topo-c"><span class="nome-c">💳 ${esc(g.nome)}</span><span class="total-c">${fmt(tot)}</span></div>
-        <div class="qtd-c">${g.itens.length} lançamento(s) · pago ${fmt(pago)} · a pagar ${fmt(tot - pago)}</div>
+        ${per}<div class="qtd-c">${g.itens.length} lançamento(s) · pago ${fmt(pago)} · a pagar ${fmt(tot - pago)}</div>
         ${porCat.map(([k, v]) => { const c = catDaChave(k); return `<div class="linha-d"><span>${c.icone || ""} ${esc(c.nome)}</span><b>${fmt(v)}</b></div><div class="barra-d"><i style="width:${(v / tot) * 100}%"></i></div>`; }).join("")}
       </div>`;
     }).join("");
@@ -980,13 +1058,23 @@
     } catch (e) { toast("Erro ao criar categoria: " + e.message, true); }
   });
 
+  function lerDia(txt) { const n = parseInt(txt, 10); return n >= 1 && n <= 31 ? n : null; }
+  function perguntarDias(c = {}) {
+    const f = lerDia(prompt("Dia de FECHAMENTO da fatura (1 a 31):", c.dia_fechamento || "") || "");
+    const v = lerDia(prompt("Dia de VENCIMENTO da fatura (1 a 31):", c.dia_vencimento || "") || "");
+    return { dia_fechamento: f, dia_vencimento: v };
+  }
+  const diasTxt = (c) => c.dia_fechamento && c.dia_vencimento
+    ? `fecha dia ${String(c.dia_fechamento).padStart(2, "0")} · vence dia ${String(c.dia_vencimento).padStart(2, "0")}`
+    : "⚠️ sem dias de fechamento/vencimento";
+
   function renderCartoesLista() {
     $("lista-cartoes").innerHTML = E.cartoes.length ? E.cartoes.map((c) => `
       <li style="--cor:${c.cor}" data-id="${c.id}">
         <span class="emo">💳</span>
-        <span class="nome">${esc(c.nome)}</span>
+        <span class="nome">${esc(c.nome)}<small>${diasTxt(c)}</small></span>
         <input type="color" value="${c.cor}" data-acao="cor" title="Mudar cor" style="width:38px;height:32px;padding:2px" />
-        <button class="acao" data-acao="renomear" title="Renomear">✏️</button>
+        <button class="acao" data-acao="renomear" title="Editar nome e dias">✏️</button>
         <button class="acao" data-acao="excluir" title="Excluir">🗑️</button>
       </li>`).join("") : `<li class="vazio">Nenhum cartão cadastrado.</li>`;
   }
@@ -996,7 +1084,8 @@
     if (!nome) return;
     if (E.cartoes.some((c) => c.nome.toLowerCase() === nome.toLowerCase())) { toast("Esse cartão já existe.", true); return; }
     try {
-      await DB.insert("cartoes", [{ nome, cor: $("cartao-cor").value, ordem: E.cartoes.length }]);
+      await DB.insert("cartoes", [{ nome, cor: $("cartao-cor").value, ordem: E.cartoes.length,
+        dia_fechamento: lerDia($("cartao-fech").value), dia_vencimento: lerDia($("cartao-venc").value) }]);
       ev.target.reset(); $("cartao-cor").value = "#7c3aed";
       await carregarCartoes(); renderTudo();
       toast("Cartão adicionado!");
@@ -1016,7 +1105,8 @@
     if (b.dataset.acao === "renomear") {
       const novo = (prompt("Nome do cartão:", c.nome) || "").trim();
       if (!novo) return;
-      try { await DB.update("cartoes", id, { nome: novo }); await carregarCartoes(); renderTudo(); toast("Cartão atualizado!"); }
+      const dias = perguntarDias(c);
+      try { await DB.update("cartoes", id, { nome: novo, ...dias }); await carregarCartoes(); renderTudo(); toast("Cartão atualizado!"); }
       catch (e) { toast("Erro: " + e.message, true); }
     }
     if (b.dataset.acao === "excluir") {
