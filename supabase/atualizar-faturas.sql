@@ -11,12 +11,12 @@ delete from public.cartoes c
  where c.nome in ('Cartão 1','Cartão 2','Cartão 3','Cartão 4')
    and not exists (select 1 from public.despesas d where d.cartao_id = c.id);
 
--- Cadastra (ou atualiza) os cartões do Marcelo: fecha dia 02, vence dia 10
-update public.cartoes set dia_fechamento = 2, dia_vencimento = 10
+-- Cadastra (ou atualiza) os cartões do Marcelo: período do dia 04 ao dia 03, vence dia 10
+update public.cartoes set dia_fechamento = 4, dia_vencimento = 10
  where lower(nome) in ('brasil card','magazine luiza');
 
 insert into public.cartoes (user_id, nome, cor, ordem, dia_fechamento, dia_vencimento)
-select u.id, v.nome, v.cor, v.ordem, 2, 10
+select u.id, v.nome, v.cor, v.ordem, 4, 10
   from auth.users u,
        (values ('Brasil Card', '#f59e0b', 0), ('Magazine Luiza', '#2563eb', 1)) as v(nome, cor, ordem)
  where u.email = 'marcelo.melo@gmail.com'

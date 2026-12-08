@@ -580,7 +580,8 @@
       if (d.cartao_id) $("d-cartao").value = d.cartao_id;
       $("d-data-compra").value = d.data_compra || "";
       const calc = vencFatura(cartaoPorId(d.cartao_id), d.data_compra);
-      E.ajusteFatura = calc ? difMeses(calc, d.vencimento) : 0;
+      E.ajusteFatura = 0;
+      E.vencManual = !!(calc && calc !== d.vencimento);
       $("d-valor").value = valorParaCampo(d.valor);
       $("d-vencimento").value = d.vencimento;
       $("d-fixa").checked = !!d.fixa;
@@ -601,8 +602,8 @@
       if (c && /(água|agua|luz|gás|gas|internet|aluguel)/i.test(c.nome)) $("d-fixa").checked = true;
     }
     E.catTocada = !!d;
-    if (!d) { E.ajusteFatura = 0; $("d-data-compra").value = hojeISO(); }
-    if (!d) $("d-cartao").value = E.cartoes.length === 1 ? E.cartoes[0].id : "";
+    if (!d) { E.ajusteFatura = 0; E.vencManual = false; $("d-data-compra").value = hojeISO(); }
+    if (!d) $("d-cartao").value = E.cartoes.length ? E.cartoes[0].id : "";
     atualizarCamposModal();
     mostrarIdentificado(null);
     abrirModal("modal-despesa");
@@ -650,7 +651,7 @@
   });
   $("d-forma").addEventListener("change", atualizarCamposModal);
   $("d-cartao").addEventListener("change", () => {
-    E.ajusteFatura = 0; atualizarFatura();
+    E.ajusteFatura = 0; E.vencManual = false; atualizarFatura();
     const c = identificarCategoria($("d-descricao").value);
     if (c && c.id === $("d-categoria").value) mostrarIdentificado(c);
   });
@@ -664,7 +665,7 @@
       const [novo] = await DB.insert("cartoes", [{ nome, cor: "#7c3aed", ordem: E.cartoes.length, ...dias }]);
       await carregarCartoes();
       $("d-cartao").value = novo.id;
-      E.ajusteFatura = 0; atualizarFatura();
+      E.ajusteFatura = 0; E.vencManual = false; atualizarFatura();
       toast("Cartão cadastrado!");
     } catch (e) { toast("Erro ao cadastrar cartão: " + e.message, true); }
   });
@@ -676,38 +677,44 @@
     if (ehCartao && !$("d-data-compra").value) $("d-data-compra").value = hojeISO();
     const base = vencFatura(cartao, $("d-data-compra").value);
     if (!base) {
-      $("bloco-fatura").classList.toggle("oculto", !(ehCartao && cartao));
-      if (ehCartao && cartao) {
+      $("bloco-fatura").classList.toggle("oculto", !ehCartao);
+      if (ehCartao && !cartao) {
+        $("fatura-texto").innerHTML = `👆 Escolha (ou cadastre em <b>+ Novo</b>) o cartão usado — o vencimento é calculado pela data da compra.`;
+        $("fatura-aviso").classList.add("oculto");
+      } else if (ehCartao && cartao) {
         $("fatura-texto").innerHTML = `⚙️ Cadastre o <b>dia de fechamento e vencimento</b> deste cartão (aba Categorias e Cartões, ✏️) para o sistema calcular a fatura.`;
         $("fatura-aviso").classList.add("oculto");
       }
-      $("d-vencimento").disabled = false;
       $("lbl-venc").textContent = "Vencimento";
       return;
     }
-    const venc = somaMeses(base, E.ajusteFatura || 0);
-    $("d-vencimento").value = venc;
-    $("d-vencimento").disabled = true;
-    $("lbl-venc").textContent = "Vencimento da fatura";
+    if (!E.vencManual) $("d-vencimento").value = somaMeses(base, E.ajusteFatura || 0);
+    const venc = $("d-vencimento").value || base;
+    $("lbl-venc").textContent = E.vencManual ? "Vencimento (alterado por você)" : "Vencimento (automático)";
     const n = parseInt($("d-parcelas").value, 10) || 1;
     $("fatura-texto").innerHTML = `📅 Entra na fatura de <b>${nomeMesAno(venc)}</b> — vence em <b>${dataBR(venc)}</b>` +
       (n > 1 && !$("d-id").value ? ` <small>(parcelas até ${nomeMesAno(somaMeses(venc, n - 1))})</small>` : "") +
-      (E.ajusteFatura ? ` <small>(ajustada manualmente)</small>` : "");
+      (E.ajusteFatura || E.vencManual ? ` <small>(ajustado manualmente)</small>` : "");
     const dia = +$("d-data-compra").value.slice(8, 10);
     const F = +cartao.dia_fechamento;
-    const perto = dia >= F - 1 && dia <= F + 2;
-    $("fatura-aviso").textContent = `⚠️ Compra perto do fechamento (dia ${String(F).padStart(2, "0")}). Se no app do cartão ela caiu em outra fatura, ajuste com ◀ ▶.`;
+    const perto = dia === F - 1 || dia === F;
+    $("fatura-aviso").textContent = `⚠️ Compra no dia da virada da fatura (período de cobrança: dia ${String(F).padStart(2, "0")} ao dia ${String(F - 1 || 31).padStart(2, "0")}). Se no app do cartão caiu em outra fatura, ajuste com ◀ ▶.`;
     $("fatura-aviso").classList.toggle("oculto", !perto);
     $("bloco-fatura").classList.remove("oculto");
   }
-  $("d-data-compra").addEventListener("input", () => { E.ajusteFatura = 0; atualizarFatura(); });
-  $("fat-ant").addEventListener("click", () => { E.ajusteFatura = (E.ajusteFatura || 0) - 1; atualizarFatura(); });
-  $("fat-prox").addEventListener("click", () => { E.ajusteFatura = (E.ajusteFatura || 0) + 1; atualizarFatura(); });
+  $("d-data-compra").addEventListener("input", () => { E.ajusteFatura = 0; E.vencManual = false; atualizarFatura(); });
+  $("d-vencimento").addEventListener("input", () => {
+    if ($("d-forma").value !== FORMA_CARTAO) return;
+    E.vencManual = !!$("d-vencimento").value;
+    atualizarFatura();
+  });
+  $("fat-ant").addEventListener("click", () => { E.vencManual = false; E.ajusteFatura = (E.ajusteFatura || 0) - 1; atualizarFatura(); });
+  $("fat-prox").addEventListener("click", () => { E.vencManual = false; E.ajusteFatura = (E.ajusteFatura || 0) + 1; atualizarFatura(); });
 
   function atualizarCamposModal() {
     // categoria "Cartão" sem forma escolhida -> já assume cartão de crédito
     if (ehCatCartao(catPorId($("d-categoria").value)) && !$("d-forma").value) $("d-forma").value = FORMA_CARTAO;
-    if ($("d-forma").value === FORMA_CARTAO && !$("d-cartao").value && E.cartoes.length === 1) $("d-cartao").value = E.cartoes[0].id;
+    if ($("d-forma").value === FORMA_CARTAO && !$("d-cartao").value && E.cartoes.length) $("d-cartao").value = E.cartoes[0].id;
     $("bloco-cartao").classList.toggle("oculto", $("d-forma").value !== FORMA_CARTAO);
     $("bloco-data-pag").classList.toggle("oculto", !$("d-pago").checked);
     if ($("d-pago").checked && !$("d-data-pag").value) $("d-data-pag").value = hojeISO();
@@ -1060,12 +1067,12 @@
 
   function lerDia(txt) { const n = parseInt(txt, 10); return n >= 1 && n <= 31 ? n : null; }
   function perguntarDias(c = {}) {
-    const f = lerDia(prompt("Dia de FECHAMENTO da fatura (1 a 31):", c.dia_fechamento || "") || "");
+    const f = lerDia(prompt("Dia em que COMEÇA o período de cobrança (ex.: 4 para compras do dia 04 ao dia 03):", c.dia_fechamento || "") || "");
     const v = lerDia(prompt("Dia de VENCIMENTO da fatura (1 a 31):", c.dia_vencimento || "") || "");
     return { dia_fechamento: f, dia_vencimento: v };
   }
   const diasTxt = (c) => c.dia_fechamento && c.dia_vencimento
-    ? `fecha dia ${String(c.dia_fechamento).padStart(2, "0")} · vence dia ${String(c.dia_vencimento).padStart(2, "0")}`
+    ? `compras do dia ${String(c.dia_fechamento).padStart(2, "0")} ao dia ${String((c.dia_fechamento - 1) || 31).padStart(2, "0")} · vence dia ${String(c.dia_vencimento).padStart(2, "0")}`
     : "⚠️ sem dias de fechamento/vencimento";
 
   function renderCartoesLista() {
