@@ -247,6 +247,23 @@
   </div>
 
   <!-- ================= MODAL CONFIRMAÇÃO ================= -->
+  <div id="modal-recalc" class="modal oculto">
+    <div class="modal-caixa larga">
+      <h2 id="recalc-titulo">Recalcular faturas</h2>
+      <p id="recalc-info" class="info"></p>
+      <div class="tabela-recalc">
+        <table class="tabela compacta sem-card">
+          <thead><tr><th><input type="checkbox" id="recalc-todos" checked /></th><th>Descrição</th><th>Compra</th><th>Vencimento atual</th><th>Novo vencimento</th><th>Situação</th></tr></thead>
+          <tbody id="recalc-lista"></tbody>
+        </table>
+      </div>
+      <div class="modal-botoes">
+        <button type="button" class="btn btn-leve" data-fechar>Cancelar</button>
+        <button type="button" id="recalc-aplicar" class="btn btn-primario">Aplicar correções</button>
+      </div>
+    </div>
+  </div>
+
   <div id="modal-confirma" class="modal oculto">
     <div class="modal-caixa pequena">
       <h2 id="conf-titulo">Confirmar</h2>

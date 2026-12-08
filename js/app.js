@@ -691,7 +691,13 @@
         $("fatura-texto").innerHTML = `👆 Escolha (ou cadastre em <b>+ Novo</b>) o cartão usado — o vencimento é calculado pela data da compra.`;
         $("fatura-aviso").classList.add("oculto");
       } else if (ehCartao && cartao) {
-        $("fatura-texto").innerHTML = `⚙️ Cadastre o <b>dia de fechamento e vencimento</b> deste cartão (aba Categorias e Cartões, ✏️) para o sistema calcular a fatura.`;
+        $("fatura-texto").innerHTML = `⚠️ Este cartão está <b>sem o período de cobrança e o dia de vencimento</b> — sem isso o vencimento não é calculado. <button type="button" class="btn btn-primario btn-mini" id="btn-definir-dias">Definir agora</button>`;
+        $("btn-definir-dias").onclick = async () => {
+          const dias = perguntarDias(cartao);
+          if (!dias.dia_fechamento || !dias.dia_vencimento) { toast("Informe os dois dias.", true); return; }
+          try { await DB.update("cartoes", cartao.id, dias); await carregarCartoes(); $("d-cartao").value = cartao.id; E.ajusteFatura = 0; E.vencManual = false; atualizarFatura(); renderTudo(); toast("Cartão atualizado!"); }
+          catch (e) { toast("Erro: " + e.message, true); }
+        };
         $("fatura-aviso").classList.add("oculto");
       }
       $("lbl-venc").textContent = "Vencimento";
@@ -1084,12 +1090,76 @@
     ? `compras do dia ${String(c.dia_fechamento).padStart(2, "0")} ao dia ${String((c.dia_fechamento - 1) || 31).padStart(2, "0")} · vence dia ${String(c.dia_vencimento).padStart(2, "0")}`
     : "⚠️ sem dias de fechamento/vencimento";
 
+  // ---------------- Recalcular faturas de um cartão ----------------
+  async function abrirRecalculo(cartao) {
+    if (!cartao.dia_fechamento || !cartao.dia_vencimento) {
+      const dias = perguntarDias(cartao);
+      if (!dias.dia_fechamento || !dias.dia_vencimento) { toast("Defina o período e o vencimento do cartão primeiro.", true); return; }
+      await DB.update("cartoes", cartao.id, dias);
+      await carregarCartoes();
+      cartao = cartaoPorId(cartao.id);
+    }
+    let todas;
+    try { todas = (await DB.select("despesas")).filter((d) => d.cartao_id === cartao.id); }
+    catch (e) { toast("Erro: " + e.message, true); return; }
+    const V = +cartao.dia_vencimento;
+    E.recalc = todas.map((d) => {
+      const p = Math.max(1, d.parcela || 1);
+      const compra = d.data_compra || somaMeses(d.vencimento, -(p - 1));
+      const novo = somaMeses(vencFatura(cartao, compra), p - 1);
+      const jaFatura = !d.data_compra && +d.vencimento.slice(8, 10) === V; // provavelmente já é data de fatura
+      const autoPago = d.pago && d.data_pagamento === d.vencimento;       // marcado pago automaticamente
+      let pago = d.pago, data_pagamento = d.data_pagamento;
+      if (autoPago && novo >= CORTE_PAGOS_CARTAO) { pago = false; data_pagamento = null; }
+      if (!d.pago && novo < CORTE_PAGOS_CARTAO) { pago = true; data_pagamento = novo; }
+      if (pago && data_pagamento === d.vencimento) data_pagamento = novo;
+      const muda = novo !== d.vencimento || pago !== d.pago || !d.data_compra;
+      return { d, compra, novo, pago, data_pagamento, muda, marcado: muda && !jaFatura, jaFatura };
+    }).sort((a, b) => a.compra.localeCompare(b.compra) || (a.d.parcela || 1) - (b.d.parcela || 1));
+    const qtd = E.recalc.filter((r) => r.marcado).length;
+    $("recalc-titulo").textContent = `Recalcular faturas — 💳 ${cartao.nome}`;
+    $("recalc-info").innerHTML = `Período de cobrança: dia <b>${String(cartao.dia_fechamento).padStart(2, "0")}</b> ao dia <b>${String((cartao.dia_fechamento - 1) || 31).padStart(2, "0")}</b>, vencimento dia <b>${String(V).padStart(2, "0")}</b>. ` +
+      `<b>${qtd}</b> lançamento(s) serão corrigidos. Confira e desmarque o que não quiser alterar.` +
+      (E.recalc.some((r) => r.jaFatura) ? `<br><small>Itens desmarcados com vencimento já no dia ${V} parecem já estar na fatura certa.</small>` : "");
+    $("recalc-lista").innerHTML = E.recalc.map((r, i) => `
+      <tr class="${r.muda ? "" : "sem-mudanca"}">
+        <td><input type="checkbox" data-i="${i}" ${r.marcado ? "checked" : ""} ${r.muda ? "" : "disabled"} /></td>
+        <td>${esc(r.d.descricao)}${r.d.total_parcelas > 1 ? ` <span class="chip">${r.d.parcela}/${r.d.total_parcelas}</span>` : ""}</td>
+        <td>${dataBR(r.compra)}</td>
+        <td>${dataBR(r.d.vencimento)}</td>
+        <td class="${r.novo !== r.d.vencimento ? "muda" : ""}">${dataBR(r.novo)}</td>
+        <td>${r.pago === r.d.pago ? (r.pago ? "✔ Pago" : "A pagar") : `<span class="muda">${r.pago ? "→ ✔ Pago" : "→ A pagar"}</span>`}</td>
+      </tr>`).join("") || `<tr><td colspan="6" class="vazio">Nenhuma compra neste cartão.</td></tr>`;
+    $("recalc-todos").checked = true;
+    abrirModal("modal-recalc");
+  }
+  $("recalc-todos").addEventListener("change", (ev) => {
+    document.querySelectorAll('#recalc-lista input[type=checkbox]:not(:disabled)').forEach((c) => { c.checked = ev.target.checked; });
+  });
+  $("recalc-aplicar").addEventListener("click", async () => {
+    const marcados = [...document.querySelectorAll('#recalc-lista input[type=checkbox]:checked')].map((c) => E.recalc[+c.dataset.i]);
+    if (!marcados.length) { toast("Nenhum lançamento marcado.", true); return; }
+    const btn = $("recalc-aplicar"); btn.disabled = true; btn.textContent = "Aplicando...";
+    let ok = 0;
+    try {
+      for (const r of marcados) {
+        await DB.update("despesas", r.d.id, { vencimento: r.novo, data_compra: r.compra, pago: r.pago, data_pagamento: r.pago ? r.data_pagamento : null, forma_pagamento: FORMA_CARTAO });
+        ok++;
+      }
+      fecharModal("modal-recalc");
+      toast(`${ok} lançamento(s) corrigido(s)!`);
+      await carregarMes();
+    } catch (e) { toast(`Erro após ${ok} correções: ` + e.message, true); }
+    btn.disabled = false; btn.textContent = "Aplicar correções";
+  });
+
   function renderCartoesLista() {
     $("lista-cartoes").innerHTML = E.cartoes.length ? E.cartoes.map((c) => `
       <li style="--cor:${c.cor}" data-id="${c.id}">
         <span class="emo">💳</span>
         <span class="nome">${esc(c.nome)}<small>${diasTxt(c)}</small></span>
         <input type="color" value="${c.cor}" data-acao="cor" title="Mudar cor" style="width:38px;height:32px;padding:2px" />
+        <button class="acao" data-acao="recalcular" title="Recalcular faturas das compras deste cartão">🔄</button>
         <button class="acao" data-acao="renomear" title="Editar nome e dias">✏️</button>
         <button class="acao" data-acao="excluir" title="Excluir">🗑️</button>
       </li>`).join("") : `<li class="vazio">Nenhum cartão cadastrado.</li>`;
@@ -1118,6 +1188,7 @@
     if (!b) return;
     const id = b.closest("li").dataset.id;
     const c = cartaoPorId(id);
+    if (b.dataset.acao === "recalcular") return abrirRecalculo(c);
     if (b.dataset.acao === "renomear") {
       const novo = (prompt("Nome do cartão:", c.nome) || "").trim();
       if (!novo) return;
