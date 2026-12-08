@@ -384,7 +384,8 @@
   async function carregarMes() {
     const [de, ate] = limitesMes(E.mes);
     const inicioHist = limitesMes(ymSoma(E.mes, -11))[0];
-    E.hist = await DB.select("despesas", { de: inicioHist, ate });
+    E.todas = await DB.select("despesas");
+    E.hist = E.todas.filter((d) => d.vencimento >= inicioHist && d.vencimento <= ate);
     E.despesas = E.hist.filter((d) => d.vencimento >= de && d.vencimento <= ate);
     renderTudo();
   }
@@ -442,7 +443,7 @@
     const cat = $("f-categoria").value;
     const st = $("f-status").value;
     const ct = $("f-cartao").value;
-    return E.despesas
+    return (E.periodo === "geral" ? (E.todas || []) : E.despesas)
       .filter((d) => {
         if (!ct) return true;
         const usaCartao = d.forma_pagamento === FORMA_CARTAO || !!d.cartao_id;
@@ -462,41 +463,114 @@
       .sort((a, b) => (a.pago - b.pago) || a.vencimento.localeCompare(b.vencimento) || a.descricao.localeCompare(b.descricao));
   }
 
+  function linhaDespesa(d) {
+    const c = catPorId(d.categoria_id);
+    const st = statusDe(d);
+    const parc = d.total_parcelas > 1 ? `<span class="chip">${d.parcela}/${d.total_parcelas}</span>` : "";
+    const fixa = d.fixa ? `<span class="chip fixa">fixa</span>` : "";
+    const obs = (d.data_compra ? `<small>🛍️ compra em ${dataBR(d.data_compra)}</small>` : "") + (d.observacao ? `<small>${esc(d.observacao)}</small>` : "");
+    return `<tr class="${d.pago ? "paga" : ""}" data-id="${d.id}">
+      <td class="c-check"><button class="toggle-pago ${d.pago ? "on" : ""}" data-acao="pagar" title="${d.pago ? "Marcar como não paga" : "Marcar como paga"}">${d.pago ? "✓" : ""}</button></td>
+      <td class="td-venc">${dataBR(d.vencimento)}</td>
+      <td class="td-desc"><div class="desc">${esc(d.descricao)}${parc}${fixa}${obs}</div></td>
+      <td class="td-cat"><span class="tag-cat" style="--cor:${c.cor}">${c.icone || ""} ${esc(c.nome)}</span></td>
+      <td class="td-forma">${d.cartao_id && cartaoPorId(d.cartao_id) ? `<span class="tag-cat" style="--cor:${cartaoPorId(d.cartao_id).cor}">💳 ${esc(cartaoPorId(d.cartao_id).nome)}</span>` : esc(d.forma_pagamento || "—")}</td>
+      <td class="td-valor dir">${fmt(d.valor)}</td>
+      <td class="td-status"><span class="status ${st.cls}">${st.txt}</span></td>
+      <td class="c-acoes">
+        <button class="acao" data-acao="editar" title="Editar">✏️</button>
+        <button class="acao" data-acao="excluir" title="Excluir">🗑️</button>
+      </td>
+    </tr>`;
+  }
+
+  // Agrupa: cada cartão (parceladas / avulsas) e depois as demais contas
+  function gruposDaLista(lista) {
+    const usaCartao = (d) => d.forma_pagamento === FORMA_CARTAO || !!d.cartao_id;
+    const grupos = [];
+    const porData = (a, b) => (a.data_compra || a.vencimento).localeCompare(b.data_compra || b.vencimento) || a.descricao.localeCompare(b.descricao);
+    const porDesc = (a, b) => a.descricao.localeCompare(b.descricao) || (a.parcela || 1) - (b.parcela || 1);
+    const addCartao = (chave, nome, cor, itens) => {
+      if (!itens.length) return;
+      grupos.push({
+        chave, nome, cor, cartao: true, itens,
+        subs: [
+          { nome: "🔁 Compras parceladas", itens: itens.filter((d) => d.total_parcelas > 1).sort(porDesc) },
+          { nome: "🛍️ Compras à vista (avulsas)", itens: itens.filter((d) => !(d.total_parcelas > 1)).sort(porData) }
+        ].filter((s) => s.itens.length)
+      });
+    };
+    E.cartoes.forEach((c) => addCartao(c.id, c.nome, c.cor, lista.filter((d) => d.cartao_id === c.id)));
+    addCartao("__semid", "Cartão não informado", "#6b7280", lista.filter((d) => usaCartao(d) && !cartaoPorId(d.cartao_id)));
+    const outras = lista.filter((d) => !usaCartao(d)).sort((a, b) => (a.pago - b.pago) || a.vencimento.localeCompare(b.vencimento) || a.descricao.localeCompare(b.descricao));
+    if (outras.length) grupos.push({ chave: "__outras", nome: "Contas e outras formas de pagamento", cor: "#1f7a55", cartao: false, itens: outras, subs: [{ nome: null, itens: outras }] });
+    return grupos;
+  }
+
   function renderLista() {
     const lista = filtradas();
     const tb = $("lista-despesas");
-    tb.innerHTML = lista.map((d) => {
-      const c = catPorId(d.categoria_id);
-      const st = statusDe(d);
-      const parc = d.total_parcelas > 1 ? `<span class="chip">${d.parcela}/${d.total_parcelas}</span>` : "";
-      const fixa = d.fixa ? `<span class="chip fixa">fixa</span>` : "";
-      const obs = (d.data_compra ? `<small>🛍️ compra em ${dataBR(d.data_compra)}</small>` : "") + (d.observacao ? `<small>${esc(d.observacao)}</small>` : "");
-      return `<tr class="${d.pago ? "paga" : ""}" data-id="${d.id}">
-        <td class="c-check"><button class="toggle-pago ${d.pago ? "on" : ""}" data-acao="pagar" title="${d.pago ? "Marcar como não paga" : "Marcar como paga"}">${d.pago ? "✓" : ""}</button></td>
-        <td class="td-venc">${dataBR(d.vencimento)}</td>
-        <td class="td-desc"><div class="desc">${esc(d.descricao)}${parc}${fixa}${obs}</div></td>
-        <td class="td-cat"><span class="tag-cat" style="--cor:${c.cor}">${c.icone || ""} ${esc(c.nome)}</span></td>
-        <td class="td-forma">${d.cartao_id && cartaoPorId(d.cartao_id) ? `<span class="tag-cat" style="--cor:${cartaoPorId(d.cartao_id).cor}">💳 ${esc(cartaoPorId(d.cartao_id).nome)}</span>` : esc(d.forma_pagamento || "—")}</td>
-        <td class="td-valor dir">${fmt(d.valor)}</td>
-        <td class="td-status"><span class="status ${st.cls}">${st.txt}</span></td>
-        <td class="c-acoes">
-          <button class="acao" data-acao="editar" title="Editar">✏️</button>
-          <button class="acao" data-acao="excluir" title="Excluir">🗑️</button>
-        </td>
-      </tr>`;
+    const soma = (arr) => arr.reduce((s, d) => s + Number(d.valor), 0);
+    tb.innerHTML = gruposDaLista(lista).map((g) => {
+      const tot = soma(g.itens), aberto = soma(g.itens.filter((d) => !d.pago));
+      const todosPagos = g.itens.every((d) => d.pago);
+      const cab = `<tr class="grupo-cab" style="--cor:${g.cor}"><td colspan="8">
+          <div class="grupo-linha">
+            <span class="grupo-nome">${g.cartao ? "💳" : "🧾"} ${esc(g.nome)} <small>${g.itens.length} lançamento(s)</small></span>
+            <span class="grupo-tot">Total <b>${fmt(tot)}</b> · a pagar <b>${fmt(aberto)}</b>
+              ${g.cartao && !todosPagos ? `<button class="btn btn-leve btn-mini" data-acao="pagar-grupo" data-grupo="${g.chave}">✓ Marcar fatura como paga</button>` : ""}
+            </span>
+          </div></td></tr>`;
+      const corpo = g.subs.map((s) => (s.nome ? `<tr class="grupo-sub"><td colspan="8"><span>${s.nome}</span><b>${s.itens.length} · ${fmt(soma(s.itens))}</b></td></tr>` : "") + s.itens.map(linhaDespesa).join("")).join("");
+      return cab + corpo;
     }).join("");
-    $("total-filtrado").textContent = fmt(lista.reduce((s, d) => s + Number(d.valor), 0));
-    $("lista-vazia").classList.toggle("oculto", E.despesas.length > 0);
-    if (E.despesas.length && !lista.length) {
+    $("total-filtrado").textContent = fmt(soma(lista));
+    const base = E.periodo === "geral" ? (E.todas || []) : E.despesas;
+    $("lista-vazia").classList.toggle("oculto", base.length > 0);
+    if (base.length && !lista.length) {
       tb.innerHTML = `<tr><td colspan="8" class="vazio">Nenhuma despesa com esses filtros.</td></tr>`;
     }
   }
+
+  async function pagarGrupo(chave) {
+    const lista = filtradas();
+    const g = gruposDaLista(lista).find((x) => x.chave === chave);
+    if (!g) return;
+    const abertas = g.itens.filter((d) => !d.pago);
+    if (!abertas.length) return;
+    const ok = await confirmar("Marcar fatura como paga",
+      `Marcar <b>${abertas.length}</b> lançamento(s) do <b>💳 ${esc(g.nome)}</b> como pagos (total ${fmt(abertas.reduce((s, d) => s + Number(d.valor), 0))})?`,
+      [{ txt: "Sim, marcar como paga", valor: true }]);
+    if (!ok) return;
+    try {
+      for (const d of abertas) {
+        const patch = { pago: true, data_pagamento: hojeISO() };
+        await DB.update("despesas", d.id, patch);
+        Object.assign(d, patch);
+        const h = E.hist.find((x) => x.id === d.id); if (h) Object.assign(h, patch);
+      }
+      renderTudo();
+      toast("Fatura marcada como paga!");
+    } catch (e) { toast("Erro: " + e.message, true); }
+  }
+
+  document.querySelectorAll("[data-periodo]").forEach((b) => b.addEventListener("click", () => {
+    E.periodo = b.dataset.periodo;
+    document.querySelectorAll("[data-periodo]").forEach((x) => x.classList.toggle("ativo", x === b));
+    renderLista();
+  }));
+  document.querySelectorAll("[data-resumo]").forEach((b) => b.addEventListener("click", () => {
+    E.resumoPA = b.dataset.resumo;
+    document.querySelectorAll("[data-resumo]").forEach((x) => x.classList.toggle("ativo", x === b));
+    renderParcAvulsa();
+  }));
 
   ["f-busca", "f-categoria", "f-status", "f-cartao"].forEach((id) => $(id).addEventListener("input", renderLista));
 
   $("lista-despesas").addEventListener("click", async (ev) => {
     const b = ev.target.closest("[data-acao]");
     if (!b) return;
+    if (b.dataset.acao === "pagar-grupo") return pagarGrupo(b.dataset.grupo);
     const id = b.closest("tr").dataset.id;
     const d = E.despesas.find((x) => x.id === id);
     if (!d) return;
@@ -948,6 +1022,7 @@
       : `<tr><td colspan="5" class="vazio">Sem despesas no mês.</td></tr>`;
 
     const estreito = window.innerWidth < 820;
+    $("graf-categorias").parentElement.classList.toggle("sem-dados", !itens.length);
     desenhar("graf-categorias", {
       type: "doughnut",
       data: {
@@ -969,6 +1044,7 @@
     });
 
     renderPainelCartoes();
+    renderParcAvulsa();
 
     // ---- 12 meses empilhado por categoria ----
     const meses = Array.from({ length: 12 }, (_, i) => ymSoma(E.mes, i - 11));
@@ -976,6 +1052,7 @@
     const chaves = new Map();
     porMes.forEach((m) => m.forEach((v, k) => chaves.set(k, (chaves.get(k) || 0) + v)));
     const ordem = [...chaves.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+    $("graf-meses").parentElement.classList.toggle("sem-dados", !E.hist.length);
     desenhar("graf-meses", {
       type: "bar",
       data: {
@@ -1038,6 +1115,55 @@
       </div>`;
     }).join("");
   }
+  function renderParcAvulsa() {
+    const geral = E.resumoPA === "geral";
+    const fonte = geral ? (E.todas || []) : E.despesas;
+    const hoje = hojeISO();
+    const usaCartao = (d) => d.forma_pagamento === FORMA_CARTAO || !!d.cartao_id;
+    const linhas = E.cartoes.map((c) => ({ nome: c.nome, cor: c.cor, itens: fonte.filter((d) => d.cartao_id === c.id) }));
+    const semId = fonte.filter((d) => usaCartao(d) && !cartaoPorId(d.cartao_id));
+    if (semId.length) linhas.push({ nome: "Cartão não informado", cor: "#6b7280", itens: semId });
+    const soma = (arr) => arr.reduce((s, d) => s + Number(d.valor), 0);
+    const calc = (itens) => {
+      const parc = itens.filter((d) => d.total_parcelas > 1), av = itens.filter((d) => !(d.total_parcelas > 1));
+      const futuras = itens.filter((d) => d.total_parcelas > 1 && !d.pago && d.vencimento > limitesMes(E.mes)[1]);
+      return { av: soma(av), parc: soma(parc), tot: soma(itens), pago: soma(itens.filter((d) => d.pago)), aberto: soma(itens.filter((d) => !d.pago)), fut: soma(futuras), nfut: futuras.length };
+    };
+    $("th-futuras").textContent = geral ? "Parcelas futuras" : "Parcelas nos próximos meses";
+    $("resumo-pa-info").textContent = geral
+      ? "Geral: soma de todos os lançamentos de cartão já registrados (todos os meses). \"Parcelas futuras\" = parcelas que vencem depois do mês selecionado e ainda não foram pagas."
+      : `Fatura de ${MESES[+E.mes.slice(5) - 1]}/${E.mes.slice(0, 4)}. "Parcelas nos próximos meses" = o que já está comprometido nas faturas seguintes.`;
+    const todasCartao = (E.todas || []);
+    const linhasHTML = linhas.map((l) => {
+      const r = calc(l.itens);
+      // no modo mês, as parcelas futuras vêm de todos os lançamentos do cartão
+      if (!geral) {
+        const cId = (E.cartoes.find((c) => c.nome === l.nome) || {}).id;
+        const fut = todasCartao.filter((d) => (cId ? d.cartao_id === cId : (usaCartao(d) && !cartaoPorId(d.cartao_id))) && d.total_parcelas > 1 && !d.pago && d.vencimento > limitesMes(E.mes)[1]);
+        r.fut = soma(fut); r.nfut = fut.length;
+      }
+      const pa = r.tot ? (r.av / r.tot) * 100 : 0;
+      return { l, r, html: `<tr>
+        <td><span class="tag-cat" style="--cor:${l.cor}">💳 ${esc(l.nome)}</span></td>
+        <td class="dir">${fmt(r.av)}</td>
+        <td class="dir">${fmt(r.parc)}</td>
+        <td>${r.tot ? `<div class="divisao"><i class="dv-a" style="width:${pa}%"></i><i class="dv-p" style="width:${100 - pa}%"></i></div><div class="leg-div">à vista ${pa.toFixed(0)}% · parcelado ${(100 - pa).toFixed(0)}%</div>` : `<span class="igual">—</span>`}</td>
+        <td class="dir"><b>${fmt(r.tot)}</b></td>
+        <td class="dir">${fmt(r.pago)}</td>
+        <td class="dir">${fmt(r.aberto)}</td>
+        <td class="dir">${r.nfut ? `${fmt(r.fut)} <small class="igual">(${r.nfut})</small>` : "—"}</td>
+      </tr>` };
+    });
+    if (!linhasHTML.length) { $("tab-parc-avulsa").innerHTML = `<tr><td colspan="8" class="vazio">Cadastre seus cartões na aba Categorias e Cartões.</td></tr>`; return; }
+    const T = linhasHTML.reduce((t, x) => { for (const k of ["av", "parc", "tot", "pago", "aberto", "fut", "nfut"]) t[k] = (t[k] || 0) + x.r[k]; return t; }, {});
+    const pa = T.tot ? (T.av / T.tot) * 100 : 0;
+    $("tab-parc-avulsa").innerHTML = linhasHTML.map((x) => x.html).join("") + `<tr class="total-geral">
+      <td>Total dos cartões</td><td class="dir">${fmt(T.av)}</td><td class="dir">${fmt(T.parc)}</td>
+      <td>${T.tot ? `<div class="divisao"><i class="dv-a" style="width:${pa}%"></i><i class="dv-p" style="width:${100 - pa}%"></i></div>` : ""}</td>
+      <td class="dir">${fmt(T.tot)}</td><td class="dir">${fmt(T.pago)}</td><td class="dir">${fmt(T.aberto)}</td>
+      <td class="dir">${T.nfut ? `${fmt(T.fut)} <small>(${T.nfut})</small>` : "—"}</td></tr>`;
+  }
+
   $("painel-cartoes").addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-cartao]");
     if (!b) return;

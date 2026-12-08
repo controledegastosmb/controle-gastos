@@ -80,6 +80,11 @@
           <button id="btn-copiar-fixas" class="btn btn-leve" title="Copia as despesas marcadas como fixas do mês anterior para este mês">🔁 Copiar fixas do mês anterior</button>
           <button id="btn-exportar" class="btn btn-leve">⬇️ Exportar (CSV)</button>
         </div>
+        <div class="periodo-toggle">
+          <span>Mostrar:</span>
+          <button type="button" class="seg ativo" data-periodo="mes">📅 Mês selecionado</button>
+          <button type="button" class="seg" data-periodo="geral">🗂️ Geral (todos os meses)</button>
+        </div>
         <div class="filtros">
           <input id="f-busca" type="search" placeholder="Buscar descrição..." />
           <select id="f-categoria"><option value="">Todas as categorias</option></select>
@@ -133,6 +138,22 @@
           <div class="card largo-total">
             <h3>💳 Cartões no mês <small class="leg">o que foi pago em cada cartão — clique para ver as despesas</small></h3>
             <div id="painel-cartoes" class="painel-cartoes"></div>
+          </div>
+          <div class="card largo-total">
+            <div class="cab-card">
+              <h3>💳 Parceladas × À vista por cartão</h3>
+              <div class="periodo-toggle mini">
+                <button type="button" class="seg ativo" data-resumo="mes">📅 Este mês</button>
+                <button type="button" class="seg" data-resumo="geral">🗂️ Geral</button>
+              </div>
+            </div>
+            <p id="resumo-pa-info" class="leg-p"></p>
+            <div class="tabela-wrap-sem">
+              <table class="tabela compacta sem-card">
+                <thead><tr><th>Cartão</th><th class="dir">🛍️ À vista</th><th class="dir">🔁 Parceladas</th><th>Divisão</th><th class="dir">Total</th><th class="dir">Pago</th><th class="dir">A pagar</th><th class="dir" id="th-futuras">Parcelas a vencer</th></tr></thead>
+                <tbody id="tab-parc-avulsa"></tbody>
+              </table>
+            </div>
           </div>
           <div class="card largo-total">
             <h3>Gastos por categoria — últimos 12 meses <small class="leg">clique numa barra para abrir o mês</small></h3>
