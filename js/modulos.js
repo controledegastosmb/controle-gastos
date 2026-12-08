@@ -158,6 +158,14 @@
       descricao: $("r-descricao").value.trim(), tipo: $("r-tipo").value, valor, data: $("r-data").value,
       recebido: $("r-recebido").checked, fixa: $("r-fixa").checked, observacao: $("r-obs").value.trim() || null
     };
+    const dupR = (E.receitas || []).find((r) => r.id !== $("r-id").value && Math.abs(Number(r.valor) - valor) < 0.01 &&
+      semAcento(r.descricao).trim() === semAcento(dados.descricao).trim() && ym(r.data) === ym(dados.data));
+    if (dupR) {
+      const ok = await confirmar("⚠️ Receita duplicada",
+        `Já existe <b>${esc(dupR.descricao)}</b> de ${fmt(dupR.valor)} em ${dataBR(dupR.data)}.<br><br>Por segurança, ela <b>não foi lançada de novo</b>.`,
+        [{ txt: "É outra receita igual — lançar mesmo assim", valor: true, cls: "btn-leve" }]);
+      if (!ok) return;
+    }
     try {
       if ($("r-id").value) await DB.update("receitas", $("r-id").value, dados);
       else await DB.insert("receitas", [dados]);
@@ -484,6 +492,8 @@
       const u = C.usoCartao(c);
       if (u.estourou) itens.push({ tipo: "perigo", k: "lc" + c.id, txt: `💳 Limite do <b>${esc(c.nome)}</b> ultrapassado em <b>${fmt(-u.disp)}</b> (usado ${fmt(u.usado)} de ${fmt(u.lim)})` });
     });
+    // banco desatualizado
+    if (E.colunasAusentes && E.colunasAusentes.size) itens.push({ tipo: "perigo", k: "sql", txt: `🛠️ O banco do Supabase está desatualizado (faltam: ${[...E.colunasAusentes].join(", ")}). Seus lançamentos estão sendo salvos, mas rode o arquivo <b>supabase/atualizacao-v2.sql</b> no Supabase para liberar todas as funções.` });
     // backup
     if (E.lembrarBackup) itens.push({ tipo: "info", k: "bk", txt: `💾 ${E.lembrarBackup} <button class="btn btn-primario btn-mini" data-alerta="backup">Baixar backup agora</button>` });
 

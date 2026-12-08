@@ -141,6 +141,24 @@
     gravar(t, dados) { localStorage.setItem("cg_" + t, JSON.stringify(dados)); }
   };
 
+  // Se o banco ainda não tiver uma coluna nova (SQL de atualização não rodado),
+  // tira o campo e tenta de novo — assim o lançamento NUNCA se perde.
+  async function comTolerancia(linhas, fn) {
+    let atual = Array.isArray(linhas) ? linhas.map((l) => ({ ...l })) : { ...linhas };
+    for (let tentativa = 0; tentativa < 8; tentativa++) {
+      const res = await fn(atual);
+      const msg = res.error && (res.error.message || "");
+      const m = msg && (msg.match(/Could not find the '([^']+)' column/i) || msg.match(/column "?([a-z_]+)"? of relation .* does not exist/i));
+      if (!m) return res;
+      const col = m[1];
+      console.warn("Coluna ausente no banco, salvando sem ela:", col);
+      if (!E.colunasAusentes) E.colunasAusentes = new Set();
+      E.colunasAusentes.add(col);
+      atual = Array.isArray(atual) ? atual.map((l) => { const c = { ...l }; delete c[col]; return c; }) : (() => { const c = { ...atual }; delete c[col]; return c; })();
+    }
+    return await fn(atual);
+  }
+
   const DB = {
     async select(tabela, { de, ate } = {}) {
       if (ONLINE) {
@@ -165,7 +183,7 @@
     async insert(tabela, linhas) {
       if (ONLINE) {
         if (E.donoId) linhas = linhas.map((l) => ({ user_id: E.donoId, ...l }));
-        const { data, error } = await sb.from(tabela).insert(linhas).select();
+        const { data, error } = await comTolerancia(linhas, (l) => sb.from(tabela).insert(l).select());
         if (error) throw error;
         return data;
       }
@@ -177,7 +195,7 @@
     async upsert(tabela, linhas) {
       if (!linhas.length) return [];
       if (ONLINE) {
-        const { data, error } = await sb.from(tabela).upsert(linhas).select();
+        const { data, error } = await comTolerancia(linhas, (l) => sb.from(tabela).upsert(l).select());
         if (error) throw error;
         return data;
       }
@@ -189,7 +207,7 @@
     },
     async update(tabela, id, patch) {
       if (ONLINE) {
-        const { error } = await sb.from(tabela).update(patch).eq("id", id);
+        const { error } = await comTolerancia(patch, (p) => (Object.keys(p).length ? sb.from(tabela).update(p).eq("id", id) : Promise.resolve({ error: null })));
         if (error) throw error;
         return;
       }
@@ -958,6 +976,18 @@
       venc_manual: $("d-forma").value === FORMA_CARTAO && !!E.vencManual
     };
     if (E.compRemover) base.comprovante = null;
+
+    // ---- bloqueio de lançamento duplicado ----
+    const dup = acharDuplicada(base, id);
+    if (dup) {
+      const onde = dup.cartao_id && cartaoPorId(dup.cartao_id) ? `no 💳 ${esc(cartaoPorId(dup.cartao_id).nome)}` : `(${esc(dup.forma_pagamento || "sem forma")})`;
+      const ok = await confirmar("⚠️ Lançamento duplicado",
+        `Já existe um lançamento igual:<br><b>${esc(dup.descricao)}</b> — ${fmt(dup.valor)} ${onde}<br>` +
+        (dup.data_compra ? `compra em ${dataBR(dup.data_compra)} · ` : "") + `vencimento ${dataBR(dup.vencimento)}${dup.total_parcelas > 1 ? ` · parcela ${dup.parcela}/${dup.total_parcelas}` : ""}` +
+        `<br><br>Por segurança, ele <b>não foi lançado de novo</b>.`,
+        [{ txt: "É outra compra igual — lançar mesmo assim", valor: true, cls: "btn-leve" }]);
+      if (!ok) return;
+    }
     // se ficou na categoria "Cartão" mas a descrição indica o que foi pago, usa a categoria certa
     if (ehCatCartao(catPorId(base.categoria_id))) {
       const achada = identificarCategoria(base.descricao);
@@ -1010,6 +1040,24 @@
       }
     } catch (e) { toast("Erro ao salvar: " + e.message, true); }
   });
+
+  // Procura lançamento igual: mesma descrição + mesmo valor +
+  //  - cartão: mesmo cartão e mesma data da compra (ou mesmo vencimento, se não tiver data da compra)
+  //  - outras formas: mesmo mês de vencimento
+  function acharDuplicada(base, idAtual) {
+    const desc = chaveDesc(base.descricao) || semAcento(base.descricao).trim();
+    return (E.todas || []).find((d) => {
+      if (d.id === idAtual) return false;
+      if (Math.abs(Number(d.valor) - Number(base.valor)) > 0.009) return false;
+      if ((chaveDesc(d.descricao) || semAcento(d.descricao).trim()) !== desc) return false;
+      if (base.cartao_id || d.cartao_id) {
+        if (d.cartao_id !== base.cartao_id) return false;
+        if (base.data_compra && d.data_compra) return d.data_compra === base.data_compra && (d.parcela || 1) === 1;
+        return d.vencimento === base.vencimento;
+      }
+      return String(d.vencimento).slice(0, 7) === String(base.vencimento).slice(0, 7);
+    }) || null;
+  }
 
   // ---------------- Comprovantes ----------------
   $("d-comprovante").addEventListener("change", (ev) => {
