@@ -1,39 +1,16 @@
-# 💰 Controle de Gastos — como publicar
+# 💰 Controle de Gastos — versão 2
 
-Sistema on-line e gratuito (Supabase + GitHub Pages), igual aos outros.
+## Atualizar (quem já usa)
+1. **Supabase → SQL Editor → New query**: cole todo o arquivo `supabase/atualizacao-v2.sql` e clique em **Run**.
+2. **GitHub**: envie os arquivos deste pacote (Add file → Upload files → Commit changes).
+3. Abra o site e aperte **Ctrl+F5**.
 
-## 1. Supabase (banco e login)
-1. Em https://supabase.com crie um projeto novo, ex.: **controle-gastos** (região *South America – São Paulo*).
-2. Vá em **SQL Editor → New query**, cole todo o arquivo `supabase/schema.sql` e clique em **Run**.
-3. Vá em **Authentication → Users → Add user → Create new user**:
-   - E-mail: `marcelo.melo@gmail.com` (ou o e-mail que preferir)
-   - Senha: a sua
-   - Marque **Auto Confirm User**
-4. Vá em **Project Settings → API** e copie a **Project URL** e a chave **anon public**.
-
-## 2. Configurar
-Abra `js/config.js` e preencha:
-```js
-SUPABASE_URL: "https://xxxx.supabase.co",
-SUPABASE_ANON_KEY: "cole-a-chave-anon",
-DOMINIO_EMAIL: "@gmail.com",   // o domínio do e-mail que você cadastrou
-```
-Assim o login é só com o usuário (ex.: `marcelo.melo`).
-
-## 3. GitHub Pages
-1. Crie um repositório, ex.: **controle-gastos**.
-2. Envie as pastas e arquivos (index.html, css/, js/) — *Add file → Upload files*.
-3. **Settings → Pages → Branch: main / (root) → Save**.
-4. Em 1–2 minutos o site fica em `https://SEU-USUARIO.github.io/controle-gastos/`.
-
-> Dica: no celular, abra o site e use "Adicionar à tela inicial" para virar um ícone de app.
-
-## Como usar
-- **Dashboard**: onde você mais gastou no mês, ranking por categoria comparando com o mês anterior, gráfico dos últimos 12 meses e a categoria campeã de cada mês. Clique no gráfico para abrir o mês ou a categoria.
-- **Despesas**: toque numa categoria (Cartão, Água, Luz, Gás, Internet...) para lançar rápido, ou no botão **+**. Marque ✓ para pagar, ✏️ para editar, 🗑️ para excluir.
-- **Parcelado**: informe o nº de parcelas e o sistema cria uma por mês.
-- **Fixas**: marque "Despesa fixa" e, no mês seguinte, use **🔁 Copiar fixas do mês anterior**.
-- **Categorias**: crie, renomeie, mude a cor ou exclua.
-- **Exportar (CSV)**: abre no Excel.
-
-Sem o Supabase configurado, o sistema funciona em **modo local** (dados só no navegador) — bom para testar.
+## O que tem
+- **Dashboard**: receitas, despesas, saldo, pago, a pagar e vencidas; avisos de vencimento, orçamento e limite.
+- **Despesas**: agrupadas por cartão (parceladas / à vista), lançamento rápido, importar fatura (CSV/OFX),
+  seleção de várias (pagar, mudar categoria/cartão, excluir), desfazer exclusão (10 s), comprovante (foto/PDF).
+- **Receitas**: salário e outras entradas; as fixas aparecem sozinhas todo mês.
+- **Planejamento**: orçamento por categoria, previsão de 12 meses, parcelado (quanto falta pagar), metas.
+- **Relatórios**: relatório anual e exportação em Excel/PDF (mês e fatura de cada cartão).
+- **Cadastros**: cartões (período, vencimento, limite), categorias, backup/restaurar, modo escuro.
+- **Celular**: abra o site no Chrome → ⋮ → "Adicionar à tela inicial".

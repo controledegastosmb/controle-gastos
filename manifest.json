@@ -6,7 +6,33 @@
   "background_color": "#ffffff",
   "theme_color": "#1f7a55",
   "icons": [
-    { "src": "img/icone-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "img/icone-512.png", "sizes": "512x512", "type": "image/png" }
+    {
+      "src": "img/icone-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "img/icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "description": "Controle de gastos pessoais: cartões, contas, receitas e planejamento",
+  "orientation": "portrait-primary",
+  "lang": "pt-BR",
+  "scope": "./",
+  "shortcuts": [
+    {
+      "name": "Nova despesa",
+      "url": "./?acao=nova",
+      "icons": [
+        {
+          "src": "img/icone-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
   ]
 }

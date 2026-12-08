@@ -8,6 +8,10 @@
   <link rel="apple-touch-icon" href="img/icone-180.png" />
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#1f7a55" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Gastos MB" />
+  <script>try { if (localStorage.getItem("cg_tema") === "escuro") document.documentElement.dataset.tema = "escuro"; } catch (e) {}</script>
   <link rel="stylesheet" href="css/style.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -46,6 +50,7 @@
       </div>
       <div class="topo-acoes">
         <span id="usuario-nome" class="usuario"></span>
+        <button id="btn-tema" class="btn btn-leve" title="Modo claro / escuro">🌙</button>
         <button id="btn-senha" class="btn btn-leve" title="Trocar senha">🔑</button>
         <button id="btn-sair" class="btn btn-leve">Sair</button>
       </div>
@@ -55,10 +60,14 @@
       ⚠️ <b>Modo local:</b> os dados ficam salvos só neste navegador. Para usar on-line (celular e computador), preencha o Supabase em <code>js/config.js</code>.
     </div>
 
+    <div id="alertas" class="alertas oculto"></div>
+
     <main class="conteudo">
       <!-- Indicadores -->
       <section class="indicadores">
-        <div class="ind"><span>Total do mês</span><b id="ind-total">R$ 0,00</b><small id="ind-qtd">0 despesas</small></div>
+        <div class="ind receita"><span>Receitas do mês</span><b id="ind-receitas">R$ 0,00</b><small id="ind-receitas-qtd">0 entradas</small></div>
+        <div class="ind"><span>Despesas do mês</span><b id="ind-total">R$ 0,00</b><small id="ind-qtd">0 despesas</small></div>
+        <div class="ind saldo"><span>Saldo do mês</span><b id="ind-saldo">R$ 0,00</b><small id="ind-saldo-txt">receitas − despesas</small></div>
         <div class="ind ok"><span>Pago</span><b id="ind-pago">R$ 0,00</b><small id="ind-pago-pct">0%</small></div>
         <div class="ind alerta"><span>A pagar</span><b id="ind-apagar">R$ 0,00</b><small id="ind-apagar-qtd">0 contas</small></div>
         <div class="ind perigo"><span>Vencidas</span><b id="ind-vencidas">R$ 0,00</b><small id="ind-vencidas-qtd">0 contas</small></div>
@@ -68,17 +77,22 @@
       <nav class="abas">
         <button class="aba ativa" data-aba="resumo">📊 Dashboard</button>
         <button class="aba" data-aba="despesas">📋 Despesas</button>
-        <button class="aba" data-aba="categorias">🏷️ Categorias e Cartões</button>
+        <button class="aba" data-aba="receitas">💵 Receitas</button>
+        <button class="aba" data-aba="planejamento">🎯 Planejamento</button>
+        <button class="aba" data-aba="relatorios">📑 Relatórios</button>
+        <button class="aba" data-aba="categorias">⚙️ Cadastros</button>
       </nav>
 
       <!-- ===== Aba Despesas ===== -->
       <section id="aba-despesas" class="painel oculto">
-        <div class="atalhos-titulo">Lançamento rápido — toque na categoria:</div>
+        <div class="atalhos-titulo">Lançamento rápido — toque no que você gastou:</div>
         <div id="atalhos" class="atalhos"></div>
         <div class="barra-acoes">
           <button id="btn-nova" class="btn btn-primario">+ Nova despesa</button>
-          <button id="btn-copiar-fixas" class="btn btn-leve" title="Copia as despesas marcadas como fixas do mês anterior para este mês">🔁 Copiar fixas do mês anterior</button>
+          <button id="btn-importar" class="btn btn-leve" title="Importar arquivo da fatura do cartão (CSV ou OFX)">📥 Importar fatura</button>
+          <button id="btn-selecionar" class="btn btn-leve" title="Selecionar várias despesas">☑️ Selecionar várias</button>
           <button id="btn-exportar" class="btn btn-leve">⬇️ Exportar (CSV)</button>
+          <button id="btn-copiar-fixas" class="btn btn-leve oculto">🔁 Copiar fixas do mês anterior</button>
         </div>
         <div class="periodo-toggle">
           <span>Mostrar:</span>
@@ -169,6 +183,78 @@
         </div>
       </section>
 
+      <!-- ===== Aba Receitas ===== -->
+      <section id="aba-receitas" class="painel oculto">
+        <div class="barra-acoes">
+          <button id="btn-nova-receita" class="btn btn-primario">+ Nova receita</button>
+          <span class="leg">Salário e outras entradas. Receitas marcadas como <b>fixas</b> aparecem sozinhas todo mês.</span>
+        </div>
+        <div class="tabela-wrap">
+          <table class="tabela">
+            <thead><tr><th class="c-check">Recebido</th><th>Data</th><th>Descrição</th><th>Tipo</th><th class="dir">Valor</th><th class="c-acoes"></th></tr></thead>
+            <tbody id="lista-receitas"></tbody>
+            <tfoot><tr><td colspan="4" class="dir"><b>Total do mês</b></td><td class="dir"><b id="total-receitas">R$ 0,00</b></td><td></td></tr></tfoot>
+          </table>
+          <p id="receitas-vazia" class="vazio oculto">Nenhuma receita neste mês. Clique em <b>+ Nova receita</b>.</p>
+        </div>
+      </section>
+
+      <!-- ===== Aba Planejamento ===== -->
+      <section id="aba-planejamento" class="painel oculto">
+        <div class="grade-resumo">
+          <div class="card largo-total">
+            <div class="cab-card"><h3>🎯 Orçamento do mês por categoria</h3><small class="leg">defina um limite e acompanhe — alerta em 80% e 100%</small></div>
+            <div id="orcamento-lista" class="orcamento-lista"></div>
+          </div>
+          <div class="card largo-total">
+            <div class="cab-card"><h3>📈 Previsão dos próximos 12 meses</h3><small class="leg">parcelas + contas fixas já comprometidas × receitas previstas</small></div>
+            <div class="grafico alto"><canvas id="graf-previsao"></canvas></div>
+            <div class="tabela-wrap-sem"><table class="tabela compacta sem-card"><thead><tr><th>Mês</th><th class="dir">🔁 Parcelas</th><th class="dir">📌 Fixas</th><th class="dir">🛍️ Outras já lançadas</th><th class="dir">Total previsto</th><th class="dir">💵 Receitas previstas</th><th class="dir">Saldo previsto</th></tr></thead><tbody id="tab-previsao"></tbody></table></div>
+          </div>
+          <div class="card largo-total">
+            <div class="cab-card"><h3>🔁 Parcelado: quanto falta pagar</h3><small class="leg">saldo devedor das compras parceladas mês a mês</small></div>
+            <div id="parcelado-resumo" class="destaques"></div>
+            <div class="grafico"><canvas id="graf-parcelado"></canvas></div>
+            <h4 class="sub-h">Compras parceladas em andamento</h4>
+            <div class="tabela-wrap-sem"><table class="tabela compacta sem-card"><thead><tr><th>Compra</th><th>Cartão</th><th class="dir">Parcela</th><th>Andamento</th><th class="dir">Total da compra</th><th class="dir">Falta pagar</th><th>Última parcela</th></tr></thead><tbody id="tab-parceladas"></tbody></table></div>
+          </div>
+          <div class="card largo-total">
+            <div class="cab-card"><h3>🏁 Metas de economia</h3><button id="btn-nova-meta" class="btn btn-primario btn-mini">+ Nova meta</button></div>
+            <div id="metas-lista" class="metas-lista"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== Aba Relatórios ===== -->
+      <section id="aba-relatorios" class="painel oculto">
+        <div class="card">
+          <div class="cab-card">
+            <h3>📑 Relatório anual</h3>
+            <div class="linha-acoes">
+              <select id="rel-ano"></select>
+              <button id="btn-xlsx-ano" class="btn btn-leve btn-mini">📗 Excel do ano</button>
+            </div>
+          </div>
+          <div class="tabela-wrap-sem"><table class="tabela compacta sem-card tabela-anual"><thead id="anual-head"></thead><tbody id="anual-body"></tbody><tfoot id="anual-foot"></tfoot></table></div>
+        </div>
+        <div class="card mt">
+          <h3>⬇️ Exportar</h3>
+          <div class="export-grade">
+            <div class="export-box">
+              <b>📅 Mês selecionado</b>
+              <small>Todas as despesas e receitas do mês, separadas por cartão.</small>
+              <div class="linha-acoes"><button id="btn-xlsx-mes" class="btn btn-leve">📗 Excel</button><button id="btn-pdf-mes" class="btn btn-leve">📕 PDF</button></div>
+            </div>
+            <div class="export-box">
+              <b>💳 Fatura de um cartão</b>
+              <small>Compras da fatura do mês selecionado (parceladas e à vista).</small>
+              <select id="exp-cartao"></select>
+              <div class="linha-acoes"><button id="btn-xlsx-fatura" class="btn btn-leve">📗 Excel</button><button id="btn-pdf-fatura" class="btn btn-leve">📕 PDF</button></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
       <!-- ===== Aba Categorias ===== -->
       <section id="aba-categorias" class="painel oculto">
         <h3 class="sec-titulo">💳 Meus cartões</h3>
@@ -176,6 +262,7 @@
           <input id="cartao-nome" type="text" placeholder="Nome do cartão (ex.: Nubank, Itaú, Inter...)" required />
           <input id="cartao-fech" type="number" min="1" max="31" placeholder="Início período" title="Dia em que começa o período de cobrança (ex.: 4 = do dia 04 ao dia 03)" class="campo-dia" />
           <input id="cartao-venc" type="number" min="1" max="31" placeholder="Vence dia" title="Dia de vencimento da fatura" class="campo-dia" />
+          <input id="cartao-limite" type="text" inputmode="decimal" placeholder="Limite R$" title="Limite do cartão (opcional, só para aviso)" class="campo-limite" />
           <input id="cartao-cor" type="color" value="#7c3aed" title="Cor" />
           <button class="btn btn-primario">+ Adicionar cartão</button>
         </form>
@@ -188,6 +275,27 @@
           <button class="btn btn-primario">+ Adicionar</button>
         </form>
         <ul id="lista-categorias" class="lista-cat"></ul>
+
+        <h3 class="sec-titulo">💾 Backup e preferências</h3>
+        <div class="export-grade">
+          <div class="export-box">
+            <b>💾 Backup dos seus dados</b>
+            <small id="backup-info">Cópia completa (despesas, receitas, cartões, categorias e metas). O sistema lembra você todo mês.</small>
+            <div class="linha-acoes">
+              <button id="btn-backup" class="btn btn-primario">⬇️ Baixar backup agora</button>
+              <label class="btn btn-leve">⬆️ Restaurar backup<input id="inp-restaurar" type="file" accept=".json" hidden /></label>
+            </div>
+          </div>
+          <div class="export-box">
+            <b>🌙 Aparência</b>
+            <small>Modo claro ou escuro (também pelo botão 🌙 no topo).</small>
+            <div class="linha-acoes"><button id="btn-tema2" class="btn btn-leve">Alternar claro / escuro</button></div>
+          </div>
+          <div class="export-box">
+            <b>👥 Acesso compartilhado</b>
+            <small>Preparado para liberar outro login (ex.: família) vendo e lançando nos mesmos dados. Hoje está <b>desativado</b> — quando precisar, é só pedir.</small>
+          </div>
+        </div>
       </section>
     </main>
   </div>
@@ -258,6 +366,12 @@
         <label class="col2">Observação
           <textarea id="d-obs" rows="2" placeholder="Opcional"></textarea>
         </label>
+        <div class="col2 comprovante-box">
+          <span>📎 Comprovante</span>
+          <span id="d-comp-atual" class="leg"></span>
+          <label class="btn btn-leve btn-mini">Anexar foto / PDF<input id="d-comprovante" type="file" accept="image/*,application/pdf" hidden /></label>
+          <button type="button" id="d-comp-remover" class="btn btn-leve btn-mini oculto">Remover</button>
+        </div>
       </div>
       <p id="info-parcela" class="info oculto"></p>
       <div class="modal-botoes">
@@ -282,6 +396,120 @@
         <button type="button" class="btn btn-leve" data-fechar>Cancelar</button>
         <button type="button" id="recalc-aplicar" class="btn btn-primario">Aplicar correções</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL RECEITA ================= -->
+  <div id="modal-receita" class="modal oculto">
+    <form id="form-receita" class="modal-caixa">
+      <h2 id="titulo-receita">Nova receita</h2>
+      <input type="hidden" id="r-id" />
+      <div class="grade-form">
+        <label class="col2">Descrição
+          <input id="r-descricao" type="text" required placeholder="ex.: Salário, Freelance, Aluguel recebido..." />
+        </label>
+        <label>Tipo
+          <select id="r-tipo"><option>Salário</option><option>Extra / Bico</option><option>Benefício</option><option>Investimentos</option><option>Reembolso</option><option>Outros</option></select>
+        </label>
+        <label>Valor (R$)
+          <input id="r-valor" type="text" inputmode="decimal" required placeholder="0,00" />
+        </label>
+        <label>Data
+          <input id="r-data" type="date" required />
+        </label>
+        <label class="check"><input id="r-recebido" type="checkbox" /> Já recebido</label>
+        <label class="check col2"><input id="r-fixa" type="checkbox" /> Receita fixa (repete todo mês — ex.: salário)</label>
+        <label class="col2">Observação
+          <textarea id="r-obs" rows="2" placeholder="Opcional"></textarea>
+        </label>
+      </div>
+      <div class="modal-botoes">
+        <button type="button" class="btn btn-leve" data-fechar>Cancelar</button>
+        <button type="submit" class="btn btn-primario">Salvar</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ================= MODAL META ================= -->
+  <div id="modal-meta" class="modal oculto">
+    <form id="form-meta" class="modal-caixa pequena">
+      <h2 id="titulo-meta">Nova meta</h2>
+      <input type="hidden" id="m-id" />
+      <div class="grade-form">
+        <label class="col2">Nome da meta
+          <input id="m-nome" type="text" required placeholder="ex.: Reserva de emergência, Viagem..." />
+        </label>
+        <label>Emoji
+          <input id="m-icone" type="text" maxlength="4" value="🎯" />
+        </label>
+        <label>Cor
+          <input id="m-cor" type="color" value="#1f7a55" />
+        </label>
+        <label>Quanto quer juntar (R$)
+          <input id="m-alvo" type="text" inputmode="decimal" required placeholder="0,00" />
+        </label>
+        <label>Já guardado (R$)
+          <input id="m-atual" type="text" inputmode="decimal" placeholder="0,00" />
+        </label>
+        <label class="col2">Prazo (opcional)
+          <input id="m-prazo" type="date" />
+        </label>
+      </div>
+      <div class="modal-botoes">
+        <button type="button" class="btn btn-leve" data-fechar>Cancelar</button>
+        <button type="submit" class="btn btn-primario">Salvar</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ================= MODAL IMPORTAR ================= -->
+  <div id="modal-importar" class="modal oculto">
+    <div class="modal-caixa larga">
+      <h2>📥 Importar fatura do cartão</h2>
+      <p class="info">No app ou site do banco, baixe a fatura em <b>CSV</b> ou <b>OFX</b> (às vezes chamado "Exportar", "Extrato" ou "Money/Quicken"). Escolha o cartão e o arquivo — o sistema lê as compras, identifica parcelas e sugere as categorias. Você confere antes de lançar.</p>
+      <div class="grade-form tres">
+        <label>Cartão<select id="imp-cartao"></select></label>
+        <label>Fatura que vence em<select id="imp-fatura"></select></label>
+        <label>Arquivo (CSV ou OFX)<input id="imp-arquivo" type="file" accept=".csv,.ofx,.txt,.qfx" /></label>
+      </div>
+      <label class="check"><input id="imp-futuras" type="checkbox" checked /> Criar também as parcelas seguintes das compras parceladas (ex.: veio 2/5 → cria 3/5, 4/5 e 5/5 nas próximas faturas)</label>
+      <p id="imp-resumo" class="leg-p"></p>
+      <div class="tabela-recalc">
+        <table class="tabela compacta sem-card">
+          <thead><tr><th><input type="checkbox" id="imp-todos" checked /></th><th>Data</th><th>Descrição</th><th>Categoria</th><th class="dir">Parcela</th><th class="dir">Valor</th><th>Obs.</th></tr></thead>
+          <tbody id="imp-lista"><tr><td colspan="7" class="vazio">Escolha o arquivo da fatura.</td></tr></tbody>
+        </table>
+      </div>
+      <div class="modal-botoes">
+        <button type="button" class="btn btn-leve" data-fechar>Cancelar</button>
+        <button type="button" id="imp-aplicar" class="btn btn-primario">Lançar selecionadas</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= MODAL ESCOLHER (genérico) ================= -->
+  <div id="modal-escolher" class="modal oculto">
+    <div class="modal-caixa pequena">
+      <h2 id="esc-titulo">Escolher</h2>
+      <p id="esc-texto" class="leg-p"></p>
+      <select id="esc-select"></select>
+      <div class="modal-botoes">
+        <button type="button" class="btn btn-leve" id="esc-cancelar">Cancelar</button>
+        <button type="button" class="btn btn-primario" id="esc-ok">Aplicar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= BARRA DE SELEÇÃO EM LOTE ================= -->
+  <div id="barra-lote" class="barra-lote oculto">
+    <span id="lote-info">0 selecionadas</span>
+    <div class="lote-botoes">
+      <button class="btn btn-leve" data-lote="pagar">✓ Pagar</button>
+      <button class="btn btn-leve" data-lote="apagar">↺ A pagar</button>
+      <button class="btn btn-leve" data-lote="categoria">🏷️ Categoria</button>
+      <button class="btn btn-leve" data-lote="cartao">💳 Cartão</button>
+      <button class="btn btn-perigo" data-lote="excluir">🗑️ Excluir</button>
+      <button class="btn btn-leve" data-lote="sair">✕ Sair</button>
     </div>
   </div>
 
@@ -318,8 +546,9 @@
   </div>
 
   <button id="fab-nova" class="fab oculto" title="Nova despesa">+</button>
-  <div id="toast" class="toast"></div>
+  <div id="toast" class="toast"><span id="toast-msg"></span><button id="toast-acao" class="toast-acao oculto"></button></div>
 
   <script src="js/app.js"></script>
+  <script src="js/modulos.js"></script>
 </body>
 </html>
