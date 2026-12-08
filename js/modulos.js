@@ -754,6 +754,173 @@
   });
 
   // ============================================================
+  //  EXTRATO DO CARTÃO — todos os lançamentos, separados por mês (fatura)
+  // ============================================================
+  const EXT = { id: null, filtro: "todos", busca: "", abertos: new Set() };
+  function abrirExtrato(cartaoId) {
+    EXT.id = cartaoId; EXT.filtro = "todos"; EXT.busca = ""; EXT.abertos = new Set(); EXT.inicial = true;
+    $("ext-busca").value = "";
+    document.querySelectorAll("[data-ext]").forEach((x) => x.classList.toggle("ativo", x.dataset.ext === "todos"));
+    $("ext-cartao").innerHTML = E.cartoes.map((c) => `<option value="${c.id}">💳 ${esc(c.nome)}</option>`).join("");
+    $("ext-cartao").value = cartaoId;
+    abrirModal("modal-extrato");
+    renderExtrato();
+    setTimeout(() => { const at = document.querySelector(".ext-mes.atual"); if (at) at.scrollIntoView({ block: "start", behavior: "smooth" }); }, 250);
+  }
+  C.abrirExtrato = abrirExtrato;
+
+  function itensExtrato() {
+    return (E.todas || []).filter((d) => d.cartao_id === EXT.id);
+  }
+  function renderExtrato() {
+    const c = cartaoPorId(EXT.id);
+    if (!c) return;
+    const caixa = document.querySelector(".modal-caixa.extrato");
+    caixa.style.setProperty("--cor", c.cor || "#7c3aed");
+    $("ext-titulo").textContent = `💳 ${c.nome} — extrato completo`;
+    const per = c.dia_fechamento && c.dia_vencimento ? `compras do dia ${String(c.dia_fechamento).padStart(2, "0")} ao dia ${String((c.dia_fechamento - 1) || 31).padStart(2, "0")} · vence dia ${String(c.dia_vencimento).padStart(2, "0")}` : "período da fatura não configurado";
+    const u = C.usoCartao(c);
+    $("ext-sub").textContent = per + (u.lim ? ` · limite ${fmt(u.lim)} (disponível ${fmt(u.disp)})` : "");
+
+    const todos = itensExtrato();
+    const hoje = hojeISO(), mesHoje = hojeYM();
+    const futuras = todos.filter((d) => !d.pago && ym(d.vencimento) > mesHoje);
+    $("ext-resumo").innerHTML = `
+      <div class="ind"><span>Total lançado (geral)</span><b>${fmt(soma(todos))}</b><small>${todos.length} lançamento(s)</small></div>
+      <div class="ind ok"><span>Pago</span><b>${fmt(soma(todos.filter((d) => d.pago)))}</b><small>${todos.filter((d) => d.pago).length} lançamento(s)</small></div>
+      <div class="ind alerta"><span>A pagar</span><b>${fmt(soma(todos.filter((d) => !d.pago)))}</b><small>${todos.filter((d) => !d.pago).length} lançamento(s)</small></div>
+      <div class="ind"><span>Faturas futuras</span><b>${fmt(soma(futuras))}</b><small>depois de ${MESES[+mesHoje.slice(5) - 1]}</small></div>
+      <div class="ind"><span>À vista × Parcelado</span><b style="font-size:16px">${fmt(soma(todos.filter((d) => !(d.total_parcelas > 1))))} × ${fmt(soma(todos.filter((d) => d.total_parcelas > 1)))}</b><small>geral</small></div>`;
+
+    // agrupa por mês da fatura (vencimento)
+    const meses = [...new Set(todos.map((d) => ym(d.vencimento)))].sort();
+    const porMes = meses.map((m) => ({ m, itens: todos.filter((d) => ym(d.vencimento) === m) }));
+
+    // gráfico por mês
+    $("graf-extrato").parentElement.classList.toggle("sem-dados", !meses.length);
+    C.desenhar("graf-extrato", {
+      type: "bar",
+      data: { labels: meses.map(rotuloMes), datasets: [
+        { label: "Pago", data: porMes.map((x) => soma(x.itens.filter((d) => d.pago))), backgroundColor: "#16a34a", stack: "a", borderRadius: 3 },
+        { label: "A pagar", data: porMes.map((x) => soma(x.itens.filter((d) => !d.pago))), backgroundColor: c.cor || "#7c3aed", stack: "a", borderRadius: 3 }
+      ] },
+      options: { maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+        scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, ticks: { callback: (v) => "R$ " + Number(v).toLocaleString("pt-BR") } } },
+        plugins: { legend: { position: "bottom", labels: { boxWidth: 12 } }, tooltip: { callbacks: { label: (x) => ` ${x.dataset.label}: ${fmt(x.raw)}`, footer: (it) => "Fatura: " + fmt(it.reduce((s2, k) => s2 + k.raw, 0)) } } },
+        onClick: (_, els) => { if (!els.length) return; const m = meses[els[0].index]; EXT.abertos.add(m); renderExtrato(); setTimeout(() => { const el = document.querySelector(`.ext-mes[data-m="${m}"]`); if (el) el.scrollIntoView({ block: "start", behavior: "smooth" }); }, 50); } }
+    });
+
+    // filtros
+    const busca = semAcento(EXT.busca);
+    const passa = (d) => (EXT.filtro === "todos" || (EXT.filtro === "pagos" ? d.pago : !d.pago)) && (!busca || semAcento(d.descricao).includes(busca));
+    if (EXT.inicial) { meses.filter((m) => m >= mesHoje).slice(0, 2).forEach((m) => EXT.abertos.add(m)); if (!EXT.abertos.size && meses.length) EXT.abertos.add(meses[meses.length - 1]); EXT.inicial = false; }
+
+    const linha = (d) => {
+      const cat = catPorId(d.categoria_id);
+      return `<tr class="${d.pago ? "paga" : ""}" data-id="${d.id}">
+        <td class="c-check"><button class="toggle-pago ${d.pago ? "on" : ""}" data-exac="pagar" title="${d.pago ? "Marcar como não paga" : "Marcar como paga"}">${d.pago ? "✓" : ""}</button></td>
+        <td class="e-hide">${d.data_compra ? dataBR(d.data_compra) : "—"}</td>
+        <td><div class="desc">${esc(d.descricao)}${d.total_parcelas > 1 ? ` <span class="chip">${d.parcela}/${d.total_parcelas}</span>` : ""}<small class="so-cel">${d.data_compra ? "compra " + dataBR(d.data_compra) : ""}</small></div></td>
+        <td class="e-hide"><span class="tag-cat" style="--cor:${cat.cor}">${cat.icone || ""} ${esc(cat.nome)}</span></td>
+        <td class="e-hide">${d.total_parcelas > 1 ? `Parcela ${d.parcela} de ${d.total_parcelas}` : "À vista"}</td>
+        <td class="dir"><b>${fmt(d.valor)}</b></td>
+        <td class="e-hide"><span class="status ${C.statusDe(d).cls}">${C.statusDe(d).txt}</span></td>
+      </tr>`;
+    };
+
+    $("ext-meses").innerHTML = porMes.length ? porMes.map(({ m, itens }) => {
+      const vis = itens.filter(passa);
+      if (!vis.length) return "";
+      const tot = soma(itens), pago = soma(itens.filter((d) => d.pago)), aberto = tot - pago;
+      const venc = itens[0].vencimento;
+      const pf = C.periodoFatura(c, m);
+      let st = { cls: "paga", txt: "✔ Paga" };
+      if (aberto > 0.004) st = venc < hoje ? { cls: "vencida", txt: "Vencida" } : (m > mesHoje ? { cls: "futura", txt: "Futura" } : { cls: "aberta", txt: "Em aberto" });
+      const parc = vis.filter((d) => d.total_parcelas > 1).sort((a, b) => a.descricao.localeCompare(b.descricao));
+      const av = vis.filter((d) => !(d.total_parcelas > 1)).sort((a, b) => String(a.data_compra || a.vencimento).localeCompare(String(b.data_compra || b.vencimento)));
+      const aberto0 = EXT.abertos.has(m) || EXT.busca || EXT.filtro !== "todos";
+      return `<details class="ext-mes ${m === mesHoje ? "atual" : ""}" data-m="${m}" ${aberto0 ? "open" : ""}>
+        <summary>
+          <span class="ext-mes-nome">📅 Fatura de ${MESES[+m.slice(5) - 1]}/${m.slice(0, 4)}${m === mesHoje ? " · mês atual" : ""}
+            <small>vence ${dataBR(venc)}${pf ? ` · compras de ${dataBR(pf.ini)} a ${dataBR(pf.fim)}` : ""} · ${itens.length} lançamento(s): ${itens.filter((d) => !(d.total_parcelas > 1)).length} à vista, ${itens.filter((d) => d.total_parcelas > 1).length} parcela(s)</small></span>
+          <span class="ext-mes-vals">
+            <span>à vista ${fmt(soma(itens.filter((d) => !(d.total_parcelas > 1))))}</span>
+            <span>parcelas ${fmt(soma(itens.filter((d) => d.total_parcelas > 1)))}</span>
+            <span>pago ${fmt(pago)}</span>
+            <b class="tot">${fmt(tot)}</b>
+            <span class="ext-st ${st.cls}">${st.txt}</span>
+            ${aberto > 0.004 ? `<button type="button" class="btn btn-leve btn-mini" data-exmes="${m}">✓ Marcar fatura paga</button>` : ""}
+          </span>
+        </summary>
+        <table class="tabela compacta sem-card">
+          <thead><tr><th class="c-check">Pago</th><th>Compra</th><th>Descrição</th><th>Categoria</th><th>Tipo</th><th class="dir">Valor</th><th>Situação</th></tr></thead>
+          <tbody>
+            ${parc.length ? `<tr class="sub-tot"><td colspan="5">🔁 Compras parceladas (${parc.length})</td><td class="dir">${fmt(soma(parc))}</td><td class="e-hide"></td></tr>${parc.map(linha).join("")}` : ""}
+            ${av.length ? `<tr class="sub-tot"><td colspan="5">🛍️ Compras à vista (${av.length})</td><td class="dir">${fmt(soma(av))}</td><td class="e-hide"></td></tr>${av.map(linha).join("")}` : ""}
+          </tbody>
+        </table>
+      </details>`;
+    }).join("") + `<div class="ext-total">Total geral${EXT.filtro !== "todos" || EXT.busca ? " (filtrado)" : ""}: <b>${fmt(soma(todos.filter(passa)))}</b></div>`
+      : `<p class="vazio">Nenhum lançamento neste cartão ainda.</p>`;
+  }
+  $("ext-cartao").addEventListener("change", (ev) => { EXT.id = ev.target.value; EXT.abertos = new Set(); EXT.inicial = true; renderExtrato(); });
+  document.querySelectorAll("[data-ext]").forEach((b) => b.addEventListener("click", () => {
+    EXT.filtro = b.dataset.ext;
+    document.querySelectorAll("[data-ext]").forEach((x) => x.classList.toggle("ativo", x === b));
+    renderExtrato();
+  }));
+  $("ext-busca").addEventListener("input", (ev) => { EXT.busca = ev.target.value; renderExtrato(); });
+  $("ext-expandir").addEventListener("click", () => {
+    const todosAbertos = [...document.querySelectorAll(".ext-mes")].every((d) => d.open);
+    document.querySelectorAll(".ext-mes").forEach((d) => { d.open = !todosAbertos; if (!todosAbertos) EXT.abertos.add(d.dataset.m); else EXT.abertos.delete(d.dataset.m); });
+    $("ext-expandir").textContent = todosAbertos ? "Abrir todos os meses" : "Fechar todos os meses";
+  });
+  $("ext-meses").addEventListener("toggle", (ev) => {
+    const d = ev.target.closest && ev.target.closest(".ext-mes");
+    if (d) { if (d.open) EXT.abertos.add(d.dataset.m); else EXT.abertos.delete(d.dataset.m); }
+  }, true);
+  $("ext-meses").addEventListener("click", async (ev) => {
+    const bm = ev.target.closest("[data-exmes]");
+    if (bm) {
+      ev.preventDefault(); ev.stopPropagation();
+      const m = bm.dataset.exmes;
+      const abertas = itensExtrato().filter((d) => ym(d.vencimento) === m && !d.pago);
+      const ok = await confirmar("Marcar fatura como paga", `Marcar <b>${abertas.length}</b> lançamento(s) da fatura de <b>${MESES[+m.slice(5) - 1]}/${m.slice(0, 4)}</b> como pagos (${fmt(soma(abertas))})?`, [{ txt: "Sim, marcar como paga", valor: true }]);
+      if (!ok) return;
+      try {
+        for (const d of abertas) await DB.update("despesas", d.id, { pago: true, data_pagamento: hojeISO() });
+        await C.carregarMes(); renderExtrato(); toast("Fatura marcada como paga!");
+      } catch (e) { toast("Erro: " + e.message, true); }
+      return;
+    }
+    const b = ev.target.closest("[data-exac=pagar]");
+    if (!b) return;
+    const d = (E.todas || []).find((x) => x.id === b.closest("tr").dataset.id);
+    if (!d) return;
+    try {
+      await DB.update("despesas", d.id, d.pago ? { pago: false, data_pagamento: null } : { pago: true, data_pagamento: hojeISO() });
+      await C.carregarMes(); renderExtrato();
+    } catch (e) { toast("Erro: " + e.message, true); }
+  });
+  $("ext-xlsx").addEventListener("click", comErroExt(async () => {
+    await carregarScript(URL_XLSX);
+    const c = cartaoPorId(EXT.id);
+    const rows = itensExtrato().sort((a, b) => a.vencimento.localeCompare(b.vencimento) || a.descricao.localeCompare(b.descricao)).map((d) => ({
+      "Fatura (mês)": `${MESES[+d.vencimento.slice(5, 7) - 1]}/${d.vencimento.slice(0, 4)}`, "Vencimento": dataBR(d.vencimento),
+      "Data da compra": d.data_compra ? dataBR(d.data_compra) : "", "Descrição": d.descricao,
+      "Tipo": d.total_parcelas > 1 ? `Parcela ${d.parcela}/${d.total_parcelas}` : "À vista",
+      "Categoria": catPorId(d.categoria_id).nome, "Valor": Number(d.valor), "Situação": d.pago ? "Pago" : "A pagar" }));
+    const meses = [...new Set(itensExtrato().map((d) => ym(d.vencimento)))].sort();
+    const resumo = meses.map((m) => { const it = itensExtrato().filter((d) => ym(d.vencimento) === m); return { "Fatura (mês)": `${MESES[+m.slice(5) - 1]}/${m.slice(0, 4)}`, "À vista": soma(it.filter((d) => !(d.total_parcelas > 1))), "Parcelas": soma(it.filter((d) => d.total_parcelas > 1)), "Total": soma(it), "Pago": soma(it.filter((d) => d.pago)), "A pagar": soma(it.filter((d) => !d.pago)) }; });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(resumo.length ? resumo : [{ Aviso: "Sem lançamentos" }]), "Resumo por mês");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{ Aviso: "Sem lançamentos" }]), "Lançamentos");
+    XLSX.writeFile(wb, `Extrato ${c.nome}.xlsx`);
+  }));
+  function comErroExt(fn) { return async () => { try { toast("Gerando arquivo..."); await fn(); } catch (e) { toast("Erro ao exportar: " + e.message, true); } }; }
+  HOOKS.render.push(() => { if (!$("modal-extrato").classList.contains("oculto")) renderExtrato(); });
+
+  // ============================================================
   //  RELATÓRIO ANUAL
   // ============================================================
   function anoSelecionado() { return $("rel-ano").value || E.mes.slice(0, 4); }

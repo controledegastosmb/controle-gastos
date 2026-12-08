@@ -1341,7 +1341,7 @@
       const per = g.per ? `<div class="periodo-c">Fatura vence ${dataBR(g.per.venc)} · compras de ${dataBR(g.per.ini).slice(0, 5)} a ${dataBR(g.per.fim).slice(0, 5)}</div>` : "";
       const cObj = cartaoPorId(g.id);
       const lim = cObj ? htmlLimite(cObj) : "";
-      if (!tot) return `<div class="cartao-box vazio-c" style="--cor:${g.cor}"><div class="topo-c"><span class="nome-c">💳 ${esc(g.nome)}</span><span class="total-c">${fmt(0)}</span></div>${per}<div class="qtd-c">sem compras nesta fatura</div>${lim}</div>`;
+      if (!tot) return `<div class="cartao-box vazio-c" style="--cor:${g.cor}" data-cartao="${g.id}"><div class="topo-c"><span class="nome-c">💳 ${esc(g.nome)}</span><span class="total-c">${fmt(0)}</span></div>${per}<div class="qtd-c">sem compras nesta fatura</div>${lim}</div>`;
       const porCat = [...somaPorCategoria(g.itens).entries()].sort((a, b) => b[1] - a[1]);
       const pago = g.itens.filter((d) => d.pago).reduce((s, d) => s + Number(d.valor), 0);
       return `<div class="cartao-box" style="--cor:${g.cor}" data-cartao="${g.id}">
@@ -1379,7 +1379,8 @@
         r.fut = soma(fut); r.nfut = fut.length;
       }
       const pa = r.tot ? (r.av / r.tot) * 100 : 0;
-      return { l, r, html: `<tr>
+      const idC = (E.cartoes.find((c) => c.nome === l.nome) || {}).id || "";
+      return { l, r, html: `<tr class="${idC ? "linha-clicavel" : ""}" data-cartao="${idC}" title="${idC ? "Ver extrato completo do cartão" : ""}">
         <td><span class="tag-cat" style="--cor:${l.cor}">💳 ${esc(l.nome)}</span></td>
         <td class="dir">${fmt(r.av)}</td>
         <td class="dir">${fmt(r.parc)}</td>
@@ -1403,10 +1404,16 @@
   $("painel-cartoes").addEventListener("click", (ev) => {
     const b = ev.target.closest("[data-cartao]");
     if (!b) return;
+    if (window.CG && window.CG.abrirExtrato && b.dataset.cartao !== "__semid") return window.CG.abrirExtrato(b.dataset.cartao);
     $("f-categoria").value = "";
     $("f-cartao").value = b.dataset.cartao;
     document.querySelector('.aba[data-aba="despesas"]').click();
     renderLista();
+  });
+
+  $("tab-parc-avulsa").addEventListener("click", (ev) => {
+    const tr = ev.target.closest("tr[data-cartao]");
+    if (tr && tr.dataset.cartao && window.CG.abrirExtrato) window.CG.abrirExtrato(tr.dataset.cartao);
   });
 
   $("tab-campeas").addEventListener("click", (ev) => {
@@ -1524,6 +1531,7 @@
         <span class="emo">💳</span>
         <span class="nome">${esc(c.nome)}<small>${diasTxt(c)}</small><small>${Number(c.limite) ? `limite ${fmt(c.limite)} · usado ${fmt(usoCartao(c).usado)}` : "sem limite cadastrado"}</small></span>
         <input type="color" value="${c.cor}" data-acao="cor" title="Mudar cor" style="width:38px;height:32px;padding:2px" />
+        <button class="acao" data-acao="extrato" title="Ver extrato completo (todos os meses)">📄</button>
         <button class="acao" data-acao="recalcular" title="Recalcular faturas das compras deste cartão">🔄</button>
         <button class="acao" data-acao="renomear" title="Editar nome e dias">✏️</button>
         <button class="acao" data-acao="excluir" title="Excluir">🗑️</button>
@@ -1554,6 +1562,7 @@
     if (!b) return;
     const id = b.closest("li").dataset.id;
     const c = cartaoPorId(id);
+    if (b.dataset.acao === "extrato") return window.CG.abrirExtrato(c.id);
     if (b.dataset.acao === "recalcular") return abrirRecalculo(c);
     if (b.dataset.acao === "renomear") {
       const novo = (prompt("Nome do cartão:", c.nome) || "").trim();

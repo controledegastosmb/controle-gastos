@@ -487,6 +487,35 @@
     </div>
   </div>
 
+  <!-- ================= MODAL EXTRATO DO CARTÃO ================= -->
+  <div id="modal-extrato" class="modal oculto">
+    <div class="modal-caixa extrato">
+      <div class="ext-topo" id="ext-topo">
+        <div>
+          <h2 id="ext-titulo">💳 Extrato do cartão</h2>
+          <small id="ext-sub"></small>
+        </div>
+        <div class="linha-acoes">
+          <select id="ext-cartao" title="Trocar de cartão"></select>
+          <button type="button" class="btn btn-leve btn-mini" id="ext-xlsx">📗 Excel</button>
+          <button type="button" class="btn btn-leve" data-fechar>✕ Fechar</button>
+        </div>
+      </div>
+      <div id="ext-resumo" class="ext-resumo"></div>
+      <div class="grafico ext-grafico"><canvas id="graf-extrato"></canvas></div>
+      <div class="ext-filtros">
+        <div class="periodo-toggle mini">
+          <button type="button" class="seg ativo" data-ext="todos">Todos</button>
+          <button type="button" class="seg" data-ext="apagar">A pagar</button>
+          <button type="button" class="seg" data-ext="pagos">Pagos</button>
+        </div>
+        <input id="ext-busca" type="search" placeholder="Buscar compra..." />
+        <button type="button" class="btn btn-leve btn-mini" id="ext-expandir">Abrir todos os meses</button>
+      </div>
+      <div id="ext-meses" class="ext-meses"></div>
+    </div>
+  </div>
+
   <!-- ================= MODAL ESCOLHER (genérico) ================= -->
   <div id="modal-escolher" class="modal oculto">
     <div class="modal-caixa pequena">
