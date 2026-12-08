@@ -68,7 +68,7 @@
       <nav class="abas">
         <button class="aba ativa" data-aba="resumo">📊 Dashboard</button>
         <button class="aba" data-aba="despesas">📋 Despesas</button>
-        <button class="aba" data-aba="categorias">🏷️ Categorias</button>
+        <button class="aba" data-aba="categorias">🏷️ Categorias e Cartões</button>
       </nav>
 
       <!-- ===== Aba Despesas ===== -->
@@ -83,6 +83,7 @@
         <div class="filtros">
           <input id="f-busca" type="search" placeholder="Buscar descrição..." />
           <select id="f-categoria"><option value="">Todas as categorias</option></select>
+          <select id="f-cartao"><option value="">Todos os cartões / formas</option></select>
           <select id="f-status">
             <option value="">Todos os status</option>
             <option value="pendente">A pagar</option>
@@ -130,6 +131,10 @@
             </table>
           </div>
           <div class="card largo-total">
+            <h3>💳 Cartões no mês <small class="leg">o que foi pago em cada cartão — clique para ver as despesas</small></h3>
+            <div id="painel-cartoes" class="painel-cartoes"></div>
+          </div>
+          <div class="card largo-total">
             <h3>Gastos por categoria — últimos 12 meses <small class="leg">clique numa barra para abrir o mês</small></h3>
             <div class="grafico alto"><canvas id="graf-meses"></canvas></div>
           </div>
@@ -145,6 +150,14 @@
 
       <!-- ===== Aba Categorias ===== -->
       <section id="aba-categorias" class="painel oculto">
+        <h3 class="sec-titulo">💳 Meus cartões</h3>
+        <form id="form-cartao" class="form-linha">
+          <input id="cartao-nome" type="text" placeholder="Nome do cartão (ex.: Nubank, Itaú, Inter...)" required />
+          <input id="cartao-cor" type="color" value="#7c3aed" title="Cor" />
+          <button class="btn btn-primario">+ Adicionar cartão</button>
+        </form>
+        <ul id="lista-cartoes" class="lista-cat"></ul>
+        <h3 class="sec-titulo">🏷️ Categorias <small class="leg">com o que você gasta</small></h3>
         <form id="form-categoria" class="form-linha">
           <input id="cat-icone" type="text" maxlength="4" placeholder="🏷️" class="campo-icone" title="Emoji (opcional)" />
           <input id="cat-nome" type="text" placeholder="Nome da nova categoria" required />
@@ -163,10 +176,14 @@
       <input type="hidden" id="d-id" />
       <div class="grade-form">
         <label class="col2">Descrição
-          <input id="d-descricao" type="text" required placeholder="ex.: Conta de luz, Fatura Nubank..." />
+          <input id="d-descricao" type="text" required placeholder="ex.: Conta de luz, água, mercado, gasolina..." autocomplete="off" />
+          <span id="d-identificado" class="identificado oculto"></span>
         </label>
         <label>Categoria
-          <select id="d-categoria" required></select>
+          <div class="linha-cat">
+            <select id="d-categoria" required></select>
+            <button type="button" id="btn-cat-rapida" class="btn btn-leve" title="Cadastrar nova categoria">+ Nova</button>
+          </div>
         </label>
         <label>Forma de pagamento
           <select id="d-forma">
@@ -179,6 +196,12 @@
             <option>Dinheiro</option>
             <option>Transferência</option>
           </select>
+        </label>
+        <label id="bloco-cartao" class="col2 oculto">Qual cartão?
+          <div class="linha-cat">
+            <select id="d-cartao"></select>
+            <button type="button" id="btn-cartao-rapido" class="btn btn-leve" title="Cadastrar novo cartão">+ Novo</button>
+          </div>
         </label>
         <label><span id="lbl-valor">Valor (R$)</span>
           <input id="d-valor" type="text" inputmode="decimal" required placeholder="0,00" />

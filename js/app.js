@@ -26,6 +26,32 @@
     { nome: "Outros",            icone: "📦", cor: "#6b7280" }
   ];
 
+  const CARTOES_PADRAO = [
+    { nome: "Cartão 1", cor: "#7c3aed" },
+    { nome: "Cartão 2", cor: "#c026d3" },
+    { nome: "Cartão 3", cor: "#2563eb" },
+    { nome: "Cartão 4", cor: "#be123c" }
+  ];
+  const FORMA_CARTAO = "Cartão de crédito";
+
+  // Palavras da descrição -> categoria (pelo nome da categoria, sem acento)
+  const REGRAS = [
+    [/\b(agua|saneamento|sabesp|saneago|copasa|cedae|compesa|embasa|caesb|sanepar|casan|cagece|caern|cagepa|deso|casal)\b/, "agua"],
+    [/\b(luz|energia|eletrica|eletricidade|enel|cemig|equatorial|celpe|coelba|cosern|light|copel|neoenergia|cpfl|celesc|energisa)\b/, "luz"],
+    [/\b(gas|botijao|comgas|ultragaz|liquigas|supergasbras|nacional gas)\b/, "gas"],
+    [/\b(internet|wifi|wi-fi|fibra|banda larga|net|provedor)\b/, "internet fixa"],
+    [/\b(celular|chip|plano movel|recarga|claro|vivo|tim|dados moveis|internet movel)\b/, "internet movel"],
+    [/\b(aluguel|condominio|iptu|moradia)\b/, "aluguel"],
+    [/\b(mercado|supermercado|atacadao|atacarejo|assai|feira|padaria|acougue|hortifruti)\b/, "mercado"],
+    [/\b(gasolina|combustivel|etanol|alcool|diesel|posto|abastec\w*)\b/, "combust"],
+    [/\b(uber|99|onibus|metro|passagem|estacionamento|pedagio|taxi)\b/, "transporte"],
+    [/\b(farmacia|remedio|medicamento|consulta|exame|plano de saude|dentista|hospital|drogaria)\b/, "saude"],
+    [/\b(escola|faculdade|curso|mensalidade escolar|livro|material escolar|apostila)\b/, "educa"],
+    [/\b(cinema|restaurante|lanche|ifood|bar|show|viagem|netflix|spotify|streaming|pizza)\b/, "lazer"]
+  ];
+  const semAcento = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const ehCatCartao = (c) => !!c && /cartao/.test(semAcento(c.nome));
+
   // ---------------- Utilidades ----------------
   const $ = (id) => document.getElementById(id);
   const moeda = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
@@ -140,32 +166,36 @@
         return false;
       }));
     },
-    async limparCategoria(catId) {
+    async limparRef(col, id) {
       if (ONLINE) {
-        const { error } = await sb.from("despesas").update({ categoria_id: null }).eq("categoria_id", catId);
+        const { error } = await sb.from("despesas").update({ [col]: null }).eq(col, id);
         if (error) throw error;
         return;
       }
-      Local.gravar("despesas", Local.ler("despesas").map((r) => (r.categoria_id === catId ? { ...r, categoria_id: null } : r)));
+      Local.gravar("despesas", Local.ler("despesas").map((r) => (r[col] === id ? { ...r, [col]: null } : r)));
     },
-    async contarPorCategoria(catId) {
+    async contarRef(col, id) {
       if (ONLINE) {
-        const { count, error } = await sb.from("despesas").select("id", { count: "exact", head: true }).eq("categoria_id", catId);
+        const { count, error } = await sb.from("despesas").select("id", { count: "exact", head: true }).eq(col, id);
         if (error) throw error;
         return count || 0;
       }
-      return Local.ler("despesas").filter((r) => r.categoria_id === catId).length;
-    }
+      return Local.ler("despesas").filter((r) => r[col] === id).length;
+    },
+    limparCategoria(id) { return this.limparRef("categoria_id", id); },
+    contarPorCategoria(id) { return this.contarRef("categoria_id", id); }
   };
 
   // ---------------- Estado ----------------
   const E = {
     mes: hojeISO().slice(0, 7),
     categorias: [],
+    cartoes: [],
     despesas: [],      // do mês atual
     hist: [],          // últimos 12 meses (para gráfico)
     graficos: {}
   };
+  const cartaoPorId = (id) => E.cartoes.find((c) => c.id === id) || null;
   const catPorId = (id) => E.categorias.find((c) => c.id === id) || { nome: "Sem categoria", icone: "❔", cor: "#9ca3af" };
 
   // ---------------- Autenticação ----------------
@@ -266,10 +296,11 @@
     $("mes-atual").value = E.mes;
     try {
       await carregarCategorias();
+      await carregarCartoes();
       await carregarMes();
     } catch (e) {
       console.error(e);
-      toast("Erro ao carregar dados: " + (e.message || e), true);
+      toast((String(e.message||e).includes("permission denied") ? "Sem permissão no banco: rode o arquivo supabase/corrigir-permissoes.sql no Supabase." : "Erro ao carregar dados: " + (e.message || e)), true);
     }
   }
 
@@ -283,6 +314,31 @@
     renderSelectsCategoria();
     renderAtalhos();
     renderCategorias();
+  }
+
+  async function carregarCartoes() {
+    let cs = [];
+    try { cs = await DB.select("cartoes"); }
+    catch (e) {
+      console.error(e);
+      toast("Tabela de cartões não encontrada: rode o arquivo supabase/atualizar-cartoes.sql no Supabase.", true);
+      E.cartoes = []; renderSelectsCartao(); renderCartoesLista(); return;
+    }
+    if (!cs.length) cs = await DB.insert("cartoes", CARTOES_PADRAO.map((c, i) => ({ ...c, ordem: i })));
+    cs.sort((a, b) => (a.ordem ?? 999) - (b.ordem ?? 999) || a.nome.localeCompare(b.nome));
+    E.cartoes = cs;
+    renderSelectsCartao();
+    renderCartoesLista();
+  }
+
+  function renderSelectsCartao() {
+    const opts = E.cartoes.map((c) => `<option value="${c.id}">💳 ${esc(c.nome)}</option>`).join("");
+    const atualD = $("d-cartao").value;
+    $("d-cartao").innerHTML = opts || `<option value="">(cadastre um cartão)</option>`;
+    if (atualD) $("d-cartao").value = atualD;
+    const atualF = $("f-cartao").value;
+    $("f-cartao").innerHTML = `<option value="">Todos os cartões / formas</option>${opts}<option value="__cartao">💳 Qualquer cartão</option><option value="__outros">Sem cartão</option>`;
+    $("f-cartao").value = atualF;
   }
 
   async function carregarMes() {
@@ -345,7 +401,16 @@
     const busca = $("f-busca").value.trim().toLowerCase();
     const cat = $("f-categoria").value;
     const st = $("f-status").value;
+    const ct = $("f-cartao").value;
     return E.despesas
+      .filter((d) => {
+        if (!ct) return true;
+        const usaCartao = d.forma_pagamento === FORMA_CARTAO || !!d.cartao_id;
+        if (ct === "__cartao") return usaCartao;
+        if (ct === "__outros") return !usaCartao;
+        if (ct === "__semid") return usaCartao && !d.cartao_id;
+        return d.cartao_id === ct;
+      })
       .filter((d) => !busca || (d.descricao || "").toLowerCase().includes(busca) || (d.observacao || "").toLowerCase().includes(busca))
       .filter((d) => !cat || (cat === "__sem" ? !d.categoria_id : d.categoria_id === cat))
       .filter((d) => {
@@ -371,7 +436,7 @@
         <td class="td-venc">${dataBR(d.vencimento)}</td>
         <td class="td-desc"><div class="desc">${esc(d.descricao)}${parc}${fixa}${obs}</div></td>
         <td class="td-cat"><span class="tag-cat" style="--cor:${c.cor}">${c.icone || ""} ${esc(c.nome)}</span></td>
-        <td class="td-forma">${esc(d.forma_pagamento || "—")}</td>
+        <td class="td-forma">${d.cartao_id && cartaoPorId(d.cartao_id) ? `<span class="tag-cat" style="--cor:${cartaoPorId(d.cartao_id).cor}">💳 ${esc(cartaoPorId(d.cartao_id).nome)}</span>` : esc(d.forma_pagamento || "—")}</td>
         <td class="td-valor dir">${fmt(d.valor)}</td>
         <td class="td-status"><span class="status ${st.cls}">${st.txt}</span></td>
         <td class="c-acoes">
@@ -387,7 +452,7 @@
     }
   }
 
-  ["f-busca", "f-categoria", "f-status"].forEach((id) => $(id).addEventListener("input", renderLista));
+  ["f-busca", "f-categoria", "f-status", "f-cartao"].forEach((id) => $(id).addEventListener("input", renderLista));
 
   $("lista-despesas").addEventListener("click", async (ev) => {
     const b = ev.target.closest("[data-acao]");
@@ -480,7 +545,8 @@
     if (d) {
       $("d-descricao").value = d.descricao || "";
       $("d-categoria").value = d.categoria_id || E.categorias[0]?.id || "";
-      $("d-forma").value = d.forma_pagamento || "";
+      $("d-forma").value = d.forma_pagamento || (d.cartao_id ? FORMA_CARTAO : "");
+      if (d.cartao_id) $("d-cartao").value = d.cartao_id;
       $("d-valor").value = valorParaCampo(d.valor);
       $("d-vencimento").value = d.vencimento;
       $("d-fixa").checked = !!d.fixa;
@@ -497,15 +563,74 @@
       $("d-vencimento").value = vencimentoPadrao();
       $("d-descricao").value = c ? c.nome : "";
       $("d-parcelas").value = 1;
-      if (c && /cart[aã]o/i.test(c.nome)) $("d-forma").value = "Cartão de crédito";
+      if (ehCatCartao(c)) { $("d-forma").value = FORMA_CARTAO; $("d-descricao").value = ""; }
       if (c && /(água|agua|luz|gás|gas|internet|aluguel)/i.test(c.nome)) $("d-fixa").checked = true;
     }
+    E.catTocada = !!d;
+    if (!d && E.cartoes.length && !$("d-cartao").value) $("d-cartao").value = E.cartoes[0].id;
     atualizarCamposModal();
+    mostrarIdentificado(null);
     abrirModal("modal-despesa");
-    setTimeout(() => (d || !catId ? $("d-descricao") : $("d-valor")).focus(), 60);
+    const c0 = catId ? E.categorias.find((x) => x.id === catId) : null;
+    setTimeout(() => (d || !catId || ehCatCartao(c0) ? $("d-descricao") : $("d-valor")).focus(), 60);
   }
 
+  // ---- identificação automática pela descrição ----
+  function identificarCategoria(desc) {
+    const t = semAcento(desc);
+    if (t.length < 2) return null;
+    for (const [re, alvo] of REGRAS) {
+      if (re.test(t)) {
+        const c = E.categorias.find((x) => semAcento(x.nome).includes(alvo) && !ehCatCartao(x));
+        if (c) return c;
+      }
+    }
+    // nome da própria categoria escrito na descrição
+    return E.categorias.find((x) => !ehCatCartao(x) && semAcento(x.nome).length >= 3 && t.includes(semAcento(x.nome))) || null;
+  }
+  function mostrarIdentificado(c) {
+    const el = $("d-identificado");
+    if (!c) { el.classList.add("oculto"); return; }
+    const cartao = $("d-forma").value === FORMA_CARTAO ? cartaoPorId($("d-cartao").value) : null;
+    el.textContent = `🔎 Identificado: ${c.icone || ""} ${c.nome}` + (cartao ? ` · pago no 💳 ${cartao.nome}` : "");
+    el.classList.remove("oculto");
+  }
+  $("d-descricao").addEventListener("input", () => {
+    const atual = catPorId($("d-categoria").value);
+    const achada = identificarCategoria($("d-descricao").value);
+    if (achada && (!E.catTocada || ehCatCartao(atual))) {
+      if (ehCatCartao(atual)) $("d-forma").value = FORMA_CARTAO;
+      $("d-categoria").value = achada.id;
+      atualizarCamposModal();
+      mostrarIdentificado(achada);
+    } else if (!achada) {
+      mostrarIdentificado(null);
+    }
+  });
+  $("d-categoria").addEventListener("change", () => {
+    E.catTocada = true;
+    if (ehCatCartao(catPorId($("d-categoria").value))) $("d-forma").value = FORMA_CARTAO;
+    atualizarCamposModal();
+    mostrarIdentificado(null);
+  });
+  $("d-forma").addEventListener("change", atualizarCamposModal);
+  $("d-cartao").addEventListener("change", () => {
+    const c = identificarCategoria($("d-descricao").value);
+    if (c && c.id === $("d-categoria").value) mostrarIdentificado(c);
+  });
+  $("btn-cartao-rapido").addEventListener("click", async () => {
+    const nome = (prompt("Nome do novo cartão (ex.: Nubank, Itaú):") || "").trim();
+    if (!nome) return;
+    try {
+      const [novo] = await DB.insert("cartoes", [{ nome, cor: "#7c3aed", ordem: E.cartoes.length }]);
+      await carregarCartoes();
+      $("d-cartao").value = novo.id;
+      toast("Cartão cadastrado!");
+    } catch (e) { toast("Erro ao cadastrar cartão: " + e.message, true); }
+  });
+
   function atualizarCamposModal() {
+    $("bloco-cartao").classList.toggle("oculto", $("d-forma").value !== FORMA_CARTAO);
     $("bloco-data-pag").classList.toggle("oculto", !$("d-pago").checked);
     if ($("d-pago").checked && !$("d-data-pag").value) $("d-data-pag").value = hojeISO();
     const n = parseInt($("d-parcelas").value, 10) || 1;
@@ -537,8 +662,15 @@
       fixa: $("d-fixa").checked,
       pago,
       data_pagamento: pago ? ($("d-data-pag").value || hojeISO()) : null,
-      observacao: $("d-obs").value.trim() || null
+      observacao: $("d-obs").value.trim() || null,
+      cartao_id: $("d-forma").value === FORMA_CARTAO ? ($("d-cartao").value || null) : null
     };
+    // se ficou na categoria "Cartão" mas a descrição indica o que foi pago, usa a categoria certa
+    if (ehCatCartao(catPorId(base.categoria_id))) {
+      const achada = identificarCategoria(base.descricao);
+      if (achada) base.categoria_id = achada.id;
+      base.forma_pagamento = FORMA_CARTAO;
+    }
     try {
       if (id) {
         await DB.update("despesas", id, base);
@@ -615,7 +747,7 @@
       if (!ok) return;
       await DB.insert("despesas", novas.map((d) => ({
         descricao: d.descricao, categoria_id: d.categoria_id, forma_pagamento: d.forma_pagamento,
-        valor: d.valor, vencimento: somaMeses(d.vencimento, 1), fixa: true, pago: false,
+        valor: d.valor, vencimento: somaMeses(d.vencimento, 1), fixa: true, pago: false, cartao_id: d.cartao_id || null,
         data_pagamento: null, observacao: d.observacao, parcela: 1, total_parcelas: 1
       })));
       toast(`${novas.length} despesa(s) copiada(s)!`);
@@ -627,9 +759,9 @@
   $("btn-exportar").addEventListener("click", () => {
     const lista = filtradas();
     if (!lista.length) { toast("Nada para exportar.", true); return; }
-    const cab = ["Vencimento", "Descrição", "Categoria", "Forma de pagamento", "Valor", "Situação", "Data pagamento", "Parcela", "Fixa", "Observação"];
+    const cab = ["Vencimento", "Descrição", "Categoria", "Forma de pagamento / Cartão", "Valor", "Situação", "Data pagamento", "Parcela", "Fixa", "Observação"];
     const linhas = lista.map((d) => [
-      dataBR(d.vencimento), d.descricao, catPorId(d.categoria_id).nome, d.forma_pagamento || "",
+      dataBR(d.vencimento), d.descricao, catPorId(d.categoria_id).nome, (cartaoPorId(d.cartao_id) ? "Cartão " + cartaoPorId(d.cartao_id).nome : (d.forma_pagamento || "")),
       valorParaCampo(d.valor), d.pago ? "Pago" : statusDe(d).txt, d.data_pagamento ? dataBR(d.data_pagamento) : "",
       d.total_parcelas > 1 ? `${d.parcela}/${d.total_parcelas}` : "", d.fixa ? "Sim" : "", d.observacao || ""
     ]);
@@ -723,6 +855,8 @@
       }
     });
 
+    renderPainelCartoes();
+
     // ---- 12 meses empilhado por categoria ----
     const meses = Array.from({ length: 12 }, (_, i) => ymSoma(E.mes, i - 11));
     const porMes = meses.map((ym) => somaPorCategoria(E.hist.filter((d) => d.vencimento.startsWith(ym))));
@@ -772,6 +906,33 @@
     }).join("");
   }
 
+  function renderPainelCartoes() {
+    const usaCartao = (d) => d.forma_pagamento === FORMA_CARTAO || !!d.cartao_id;
+    const grupos = E.cartoes.map((c) => ({ id: c.id, nome: c.nome, cor: c.cor, itens: E.despesas.filter((d) => d.cartao_id === c.id) }));
+    const semId = E.despesas.filter((d) => usaCartao(d) && !cartaoPorId(d.cartao_id));
+    if (semId.length) grupos.push({ id: "__semid", nome: "Cartão não informado", cor: "#6b7280", itens: semId });
+    if (!grupos.length) { $("painel-cartoes").innerHTML = `<p class="vazio">Cadastre seus cartões na aba Categorias e Cartões.</p>`; return; }
+    $("painel-cartoes").innerHTML = grupos.map((g) => {
+      const tot = g.itens.reduce((s, d) => s + Number(d.valor), 0);
+      if (!tot) return `<div class="cartao-box vazio-c" style="--cor:${g.cor}"><div class="topo-c"><span class="nome-c">💳 ${esc(g.nome)}</span><span class="total-c">${fmt(0)}</span></div><div class="qtd-c">sem gastos neste mês</div></div>`;
+      const porCat = [...somaPorCategoria(g.itens).entries()].sort((a, b) => b[1] - a[1]);
+      const pago = g.itens.filter((d) => d.pago).reduce((s, d) => s + Number(d.valor), 0);
+      return `<div class="cartao-box" style="--cor:${g.cor}" data-cartao="${g.id}">
+        <div class="topo-c"><span class="nome-c">💳 ${esc(g.nome)}</span><span class="total-c">${fmt(tot)}</span></div>
+        <div class="qtd-c">${g.itens.length} lançamento(s) · pago ${fmt(pago)} · a pagar ${fmt(tot - pago)}</div>
+        ${porCat.map(([k, v]) => { const c = catDaChave(k); return `<div class="linha-d"><span>${c.icone || ""} ${esc(c.nome)}</span><b>${fmt(v)}</b></div><div class="barra-d"><i style="width:${(v / tot) * 100}%"></i></div>`; }).join("")}
+      </div>`;
+    }).join("");
+  }
+  $("painel-cartoes").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-cartao]");
+    if (!b) return;
+    $("f-categoria").value = "";
+    $("f-cartao").value = b.dataset.cartao;
+    document.querySelector('.aba[data-aba="despesas"]').click();
+    renderLista();
+  });
+
   $("tab-campeas").addEventListener("click", (ev) => {
     const tr = ev.target.closest("tr[data-ym]");
     if (tr && tr.dataset.ym !== E.mes) mudarMes(tr.dataset.ym);
@@ -779,6 +940,7 @@
 
   function irParaDespesas(catKey) {
     $("f-categoria").value = catKey || "";
+    $("f-cartao").value = "";
     document.querySelector('.aba[data-aba="despesas"]').click();
     renderLista();
   }
@@ -790,6 +952,74 @@
   }
 
   // ---------------- Categorias ----------------
+  $("btn-cat-rapida").addEventListener("click", async () => {
+    const nome = (prompt("Nome da nova categoria:") || "").trim();
+    if (!nome) return;
+    const existente = E.categorias.find((c) => c.nome.toLowerCase() === nome.toLowerCase());
+    if (existente) { $("d-categoria").value = existente.id; return; }
+    const icone = (prompt("Emoji da categoria (opcional, ex.: 🐶 🚗 💊):", "🏷️") || "🏷️").trim();
+    try {
+      const [nova] = await DB.insert("categorias", [{ nome, icone, cor: "#2e7d5b", ordem: E.categorias.length }]);
+      await carregarCategorias();
+      $("d-categoria").value = nova.id;
+      toast("Categoria criada!");
+    } catch (e) { toast("Erro ao criar categoria: " + e.message, true); }
+  });
+
+  function renderCartoesLista() {
+    $("lista-cartoes").innerHTML = E.cartoes.length ? E.cartoes.map((c) => `
+      <li style="--cor:${c.cor}" data-id="${c.id}">
+        <span class="emo">💳</span>
+        <span class="nome">${esc(c.nome)}</span>
+        <input type="color" value="${c.cor}" data-acao="cor" title="Mudar cor" style="width:38px;height:32px;padding:2px" />
+        <button class="acao" data-acao="renomear" title="Renomear">✏️</button>
+        <button class="acao" data-acao="excluir" title="Excluir">🗑️</button>
+      </li>`).join("") : `<li class="vazio">Nenhum cartão cadastrado.</li>`;
+  }
+  $("form-cartao").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const nome = $("cartao-nome").value.trim();
+    if (!nome) return;
+    if (E.cartoes.some((c) => c.nome.toLowerCase() === nome.toLowerCase())) { toast("Esse cartão já existe.", true); return; }
+    try {
+      await DB.insert("cartoes", [{ nome, cor: $("cartao-cor").value, ordem: E.cartoes.length }]);
+      ev.target.reset(); $("cartao-cor").value = "#7c3aed";
+      await carregarCartoes(); renderTudo();
+      toast("Cartão adicionado!");
+    } catch (e) { toast("Erro: " + e.message, true); }
+  });
+  $("lista-cartoes").addEventListener("change", async (ev) => {
+    if (ev.target.dataset.acao !== "cor") return;
+    const id = ev.target.closest("li").dataset.id;
+    try { await DB.update("cartoes", id, { cor: ev.target.value }); await carregarCartoes(); renderTudo(); }
+    catch (e) { toast("Erro: " + e.message, true); }
+  });
+  $("lista-cartoes").addEventListener("click", async (ev) => {
+    const b = ev.target.closest("button[data-acao]");
+    if (!b) return;
+    const id = b.closest("li").dataset.id;
+    const c = cartaoPorId(id);
+    if (b.dataset.acao === "renomear") {
+      const novo = (prompt("Nome do cartão:", c.nome) || "").trim();
+      if (!novo) return;
+      try { await DB.update("cartoes", id, { nome: novo }); await carregarCartoes(); renderTudo(); toast("Cartão atualizado!"); }
+      catch (e) { toast("Erro: " + e.message, true); }
+    }
+    if (b.dataset.acao === "excluir") {
+      const qtd = await DB.contarRef("cartao_id", id);
+      const ok = await confirmar("Excluir cartão",
+        `Excluir <b>${esc(c.nome)}</b>?` + (qtd ? `<br><small>${qtd} despesa(s) usam este cartão e ficarão como "Cartão não informado" (não serão apagadas).</small>` : ""),
+        [{ txt: "Sim, excluir", valor: true, cls: "btn-perigo" }]);
+      if (!ok) return;
+      try {
+        if (qtd) await DB.limparRef("cartao_id", id);
+        await DB.remove("cartoes", "id", id);
+        await carregarCartoes(); await carregarMes();
+        toast("Cartão excluído.");
+      } catch (e) { toast("Erro: " + e.message, true); }
+    }
+  });
+
   function renderCategorias() {
     $("lista-categorias").innerHTML = E.categorias.map((c) => `
       <li style="--cor:${c.cor}" data-id="${c.id}">
