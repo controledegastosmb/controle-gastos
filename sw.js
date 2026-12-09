@@ -1,6 +1,6 @@
 // Controle de Gastos — app offline/rápido (PWA)
 // Estratégia: rede primeiro (sempre pega a versão nova), cópia local se a internet falhar.
-const CACHE = "gastos-mb-v2";
+const CACHE = "gastos-mb-v3";
 const ARQUIVOS = ["./", "index.html", "css/style.css", "js/config.js", "js/app.js", "js/modulos.js",
                   "manifest.json", "img/logo.svg", "img/icone-192.png", "img/icone-512.png"];
 

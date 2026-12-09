@@ -663,3 +663,172 @@ body.com-lote .conteudo { padding-bottom: 150px; }
 .paga .total-compra { text-decoration: none; }
 .total-compra.so-cel { display: none; }
 @media (max-width: 820px) { .total-compra.so-cel { display: block; } }
+
+/* =====================================================================
+   MODO CELULAR (ativado automaticamente: classe "cel" no <html>)
+   ===================================================================== */
+.so-celular, .mes-rotulo { display: none !important; }
+html.cel .so-celular { display: inline-flex !important; }
+html.cel .nav-cel.so-celular { display: grid !important; }
+html.cel .nav-cel.oculto { display: none !important; }
+
+html.cel body { font-size: 15px; -webkit-tap-highlight-color: transparent; }
+html.cel input, html.cel select, html.cel textarea { font-size: 16px; } /* evita zoom no iPhone */
+
+/* ----- topo compacto ----- */
+html.cel .topo { padding: 8px 10px; gap: 8px; flex-wrap: nowrap; min-height: 56px; }
+html.cel .marca span { display: none; }
+html.cel .logo-topo { width: 38px; height: 38px; }
+html.cel .mes-nav { flex: 1; justify-content: center; gap: 6px; }
+html.cel #mes-atual { position: absolute; opacity: 0; pointer-events: none; width: 1px; height: 1px; }
+html.cel .mes-rotulo { display: block !important; border: none; background: rgba(255,255,255,.95); color: #1d2723; border-radius: 20px; padding: 8px 14px; font: inherit; font-weight: 700; font-size: 15px; min-width: 140px; }
+html.cel .btn-icone { width: 36px; height: 36px; }
+html.cel .topo-acoes > :not(#btn-menu-cel) { display: none !important; }
+html.cel #btn-menu-cel { padding: 6px 12px; font-size: 20px; line-height: 1; }
+html.cel .aviso { font-size: 12px; padding: 8px 12px; }
+
+/* ----- navegação inferior ----- */
+html.cel .abas { display: none; }
+.nav-cel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 35; grid-template-columns: repeat(5, 1fr);
+  background: var(--card); border-top: 1px solid var(--borda); padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+  box-shadow: 0 -4px 18px rgba(0,0,0,.08); }
+.nav-cel button { border: none; background: none; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  font: inherit; font-size: 11px; font-weight: 700; color: var(--suave); padding: 5px 0; border-radius: 12px; cursor: pointer; }
+.nav-cel button span { font-size: 21px; line-height: 1.1; filter: grayscale(.6); }
+.nav-cel button.ativo { color: var(--verde); background: var(--verde-claro); }
+.nav-cel button.ativo span { filter: none; }
+html.cel .conteudo { padding: 10px 10px calc(96px + env(safe-area-inset-bottom)); }
+html.cel .fab { bottom: calc(78px + env(safe-area-inset-bottom)); right: 14px; width: 56px; height: 56px; font-size: 30px; }
+html.cel .toast { bottom: calc(84px + env(safe-area-inset-bottom)); width: calc(100% - 24px); justify-content: space-between; }
+html.cel .barra-lote { bottom: calc(72px + env(safe-area-inset-bottom)); padding: 8px 10px; }
+html.cel .barra-lote .lote-botoes { overflow-x: auto; flex-wrap: nowrap; width: 100%; }
+html.cel .barra-lote .btn { flex: 0 0 auto; }
+
+/* ----- menu do celular ----- */
+.menu-cel { position: fixed; inset: 0; z-index: 70; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; }
+.menu-cel-caixa { background: var(--card); width: 100%; border-radius: 20px 20px 0 0; padding: 8px 12px calc(16px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; animation: subir .2s ease; }
+@keyframes subir { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.menu-cel-caixa button { border: none; background: none; text-align: left; font: inherit; font-size: 16px; padding: 15px 10px; border-radius: 12px; color: var(--texto); cursor: pointer; }
+.menu-cel-caixa button:active { background: var(--bg3); }
+.menu-cel-caixa button.perigo { color: var(--vermelho); }
+.menu-cel-user { padding: 12px 10px; color: var(--suave); font-size: 13px; border-bottom: 1px solid var(--borda); margin-bottom: 4px; }
+
+/* ----- avisos ----- */
+html.cel .alertas { padding: 8px 10px 0; gap: 6px; }
+html.cel .alerta-item { font-size: 13px; padding: 9px 10px; }
+.alerta-mais { border: 1px dashed var(--borda); background: var(--card); color: var(--suave); font: inherit; font-size: 13px; font-weight: 700; padding: 8px; border-radius: 10px; cursor: pointer; }
+
+/* ----- indicadores e destaques: faixa deslizante ----- */
+html.cel .indicadores { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 8px; margin: 0 -10px; padding: 2px 10px 8px; scrollbar-width: none; }
+html.cel .indicadores::-webkit-scrollbar, html.cel .destaques::-webkit-scrollbar { display: none; }
+html.cel .ind { flex: 0 0 44%; scroll-snap-align: start; padding: 10px 12px; border-left-width: 4px; }
+html.cel .ind span { font-size: 11.5px; }
+html.cel .ind b { font-size: 18px; }
+html.cel .ind small { font-size: 11px; line-height: 1.25; }
+html.cel .destaques { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 8px; margin: 0 -10px 12px; padding: 2px 10px 6px; scrollbar-width: none; }
+html.cel .destaque { flex: 0 0 82%; scroll-snap-align: start; padding: 12px 14px; }
+html.cel .destaque b { font-size: 17px; }
+html.cel .destaque .emo { font-size: 28px; }
+
+/* ----- cartões de conteúdo ----- */
+html.cel .grade-resumo { grid-template-columns: 1fr; gap: 12px; }
+html.cel .card { padding: 14px 12px; border-radius: 14px; }
+html.cel .card h3 { font-size: 15px; margin-bottom: 10px; }
+html.cel .leg { font-size: 11.5px; }
+html.cel .grafico { height: 250px; }
+html.cel .grafico.alto { height: 280px; }
+html.cel .painel-cartoes { grid-template-columns: 1fr; gap: 10px; }
+html.cel .cartao-box { padding: 14px; }
+html.cel .cartao-box::after { opacity: .8; content: "toque para ver o extrato ›"; }
+html.cel .tabela.compacta td, html.cel .tabela.compacta th { padding: 7px 6px; font-size: 13px; }
+/* colunas menos importantes somem no celular */
+html.cel table:has(#tab-parc-avulsa) th:nth-child(4), html.cel #tab-parc-avulsa td:nth-child(4),
+html.cel table:has(#tab-parc-avulsa) th:nth-child(6), html.cel #tab-parc-avulsa td:nth-child(6),
+html.cel table:has(#tab-campeas) th:nth-child(5), html.cel #tab-campeas td:nth-child(5),
+html.cel table:has(#tab-campeas) th:nth-child(6), html.cel #tab-campeas td:nth-child(6),
+html.cel table:has(#tab-previsao) th:nth-child(3), html.cel #tab-previsao td:nth-child(3),
+html.cel table:has(#tab-previsao) th:nth-child(4), html.cel #tab-previsao td:nth-child(4),
+html.cel table:has(#tab-parceladas) th:nth-child(2), html.cel #tab-parceladas td:nth-child(2),
+html.cel table:has(#tab-parceladas) th:nth-child(5), html.cel #tab-parceladas td:nth-child(5) { display: none; }
+html.cel .tabela-wrap-sem { margin: 0 -4px; }
+
+/* ----- despesas ----- */
+html.cel .atalhos { gap: 6px; margin: 0 -10px 8px; padding: 0 10px 6px; }
+html.cel .atalho { min-width: 76px; padding: 8px 6px; font-size: 11.5px; border-radius: 12px; }
+html.cel .atalho .emo { font-size: 22px; }
+html.cel .atalhos-titulo { font-size: 12px; }
+html.cel .barra-acoes { flex-wrap: nowrap; overflow-x: auto; margin: 0 -10px 8px; padding: 0 10px 4px; scrollbar-width: none; }
+html.cel .barra-acoes .btn { flex: 0 0 auto; font-size: 13px; padding: 8px 11px; }
+html.cel #btn-nova { display: none; }
+html.cel .periodo-toggle { flex-wrap: nowrap; overflow-x: auto; }
+html.cel .periodo-toggle span { display: none; }
+html.cel .seg { flex: 0 0 auto; font-size: 13px; padding: 7px 12px; }
+html.cel .btn-filtros-cel { width: 100%; justify-content: center; margin-bottom: 8px; }
+html.cel .filtros { display: none; }
+html.cel .filtros.aberto { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+html.cel .filtros.aberto #f-busca { grid-column: 1 / -1; }
+html.cel .grupo-nome { font-size: 15px; }
+html.cel .grupo-tot { font-size: 13px; gap: 6px; }
+html.cel .tabela tr.grupo-cab td { padding: 10px 12px; }
+html.cel .tabela-wrap .tabela tbody tr:not(.grupo-cab):not(.grupo-sub) { padding: 10px 12px; }
+html.cel .acao { font-size: 18px; padding: 6px 8px; }
+html.cel .toggle-pago { width: 28px; height: 28px; }
+
+/* ----- receitas em cartões ----- */
+html.cel #aba-receitas .tabela thead { display: none; }
+html.cel #aba-receitas .tabela, html.cel #aba-receitas .tabela tbody, html.cel #aba-receitas .tabela tfoot { display: block; }
+html.cel #lista-receitas tr { display: grid; grid-template-columns: 40px 1fr auto; gap: 2px 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--borda); }
+html.cel #lista-receitas td { border: none; padding: 0; }
+html.cel #lista-receitas td:nth-child(1) { grid-row: 1 / span 3; }
+html.cel #lista-receitas td:nth-child(2) { grid-column: 2; grid-row: 2; font-size: 12.5px; color: var(--suave); }
+html.cel #lista-receitas td:nth-child(3) { grid-column: 2; grid-row: 1; }
+html.cel #lista-receitas td:nth-child(4) { grid-column: 2; grid-row: 3; }
+html.cel #lista-receitas td:nth-child(5) { grid-column: 3; grid-row: 1; }
+html.cel #lista-receitas td:nth-child(6) { grid-column: 3; grid-row: 3; width: auto; }
+html.cel #aba-receitas tfoot tr { display: flex; justify-content: flex-end; gap: 10px; padding: 10px 12px; }
+html.cel #aba-receitas tfoot td { border: none; padding: 0; }
+html.cel #aba-receitas tfoot td:empty { display: none; }
+html.cel #aba-receitas .barra-acoes .leg { display: none; }
+
+/* ----- planejamento / relatórios / cadastros ----- */
+html.cel .orcamento-lista, html.cel .metas-lista, html.cel .export-grade, html.cel .lista-cat { grid-template-columns: 1fr; }
+html.cel .orc-input { width: 110px; }
+html.cel .tabela-anual td:first-child, html.cel .tabela-anual th:first-child { position: sticky; left: 0; background: var(--card); z-index: 1; box-shadow: 2px 0 4px rgba(0,0,0,.06); }
+html.cel .cab-card { gap: 6px; }
+html.cel .form-linha > * { flex: 1 1 100% !important; max-width: none !important; }
+html.cel .form-linha .campo-dia, html.cel .form-linha .campo-limite { flex: 1 1 28% !important; }
+html.cel .form-linha input[type=color] { flex: 0 0 52px !important; }
+html.cel .lista-cat li { flex-wrap: wrap; }
+html.cel .sec-titulo { font-size: 15px; }
+
+/* ----- janelas em tela cheia ----- */
+html.cel .modal { padding: 0; align-items: stretch; }
+html.cel .modal-caixa { max-width: none; width: 100%; height: 100%; max-height: 100%; border-radius: 0; padding: 0 16px; overflow-y: auto; animation: subir .2s ease; }
+html.cel .modal-caixa > h2, html.cel .modal-caixa > form > h2 { position: sticky; top: 0; z-index: 3; background: var(--card); margin: 0 -16px 12px !important; padding: 16px; border-bottom: 1px solid var(--borda); font-size: 18px; }
+html.cel form.modal-caixa > h2 { margin: 0 -16px 12px !important; }
+html.cel .modal-botoes { position: sticky; bottom: 0; z-index: 3; background: var(--card); margin: 16px -16px 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--borda); }
+html.cel .modal-botoes .btn { flex: 1; padding: 13px; font-size: 16px; }
+html.cel .modal-botoes.coluna .btn { flex: none; }
+html.cel .grade-form { grid-template-columns: 1fr; gap: 12px; }
+html.cel .modal-caixa.pequena { height: auto; max-height: 92%; margin-top: auto; border-radius: 20px 20px 0 0; }
+html.cel .modal-caixa.extrato { padding: 0; }
+html.cel .ext-topo h2 { position: static; margin: 0 !important; padding: 0; border: 0; background: none; color: #fff; font-size: 16px; }
+html.cel .tabela-recalc { max-height: none; }
+html.cel .tabela-recalc table { min-width: 640px; }
+html.cel .modal-caixa.larga .info { font-size: 13px; }
+
+/* no celular, indicadores e avisos só na tela Início (o resto ganha espaço) */
+html.cel:not([data-aba="resumo"]) .indicadores,
+html.cel:not([data-aba="resumo"]) .alertas { display: none !important; }
+html.cel:not([data-aba="resumo"]) .aviso { display: none; }
+
+html.cel .orcamento-lista:not(.todas) .orc-vazio { display: none; }
+html.cel .orc-mais { grid-column: 1 / -1; justify-content: center; }
+html.cel .orc-item { padding: 10px 12px; }
+html.cel .orc-pe { flex-wrap: wrap; }
+html.cel .orc-item, html.cel .card, html.cel .orcamento-lista > * { min-width: 0; }
+html.cel .orc-cab { flex-wrap: wrap; }
+html.cel .orc-input { width: 100px; }
+html.cel #lista-cartoes li .nome { flex: 1 1 calc(100% - 50px); }
+html.cel #lista-cartoes li input[type=color] { margin-left: auto; }

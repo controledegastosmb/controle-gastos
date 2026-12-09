@@ -227,7 +227,7 @@
         const g = gastos.get(c.id) || 0;
         const lim = Number(c.limite_mensal) || 0;
         const s = statusOrc(g, lim);
-        return `<div class="orc-item ${s.cls}" data-id="${c.id}">
+        return `<div class="orc-item ${s.cls} ${!lim && !g ? "orc-vazio" : ""}" data-id="${c.id}">
           <div class="orc-cab"><span>${c.icone || "🏷️"} ${esc(c.nome)}</span>
             <span class="orc-valores">${fmt(g)}${lim ? ` de ${fmt(lim)}` : ""}</span></div>
           <div class="orc-barra"><i style="width:${lim ? Math.min(100, s.pct) : 0}%"></i></div>
@@ -236,8 +236,14 @@
             <label>Limite/mês R$ <input type="text" inputmode="decimal" class="orc-input" value="${lim ? valorParaCampo(lim) : ""}" placeholder="—" /></label>
           </div>
         </div>`;
-      }).join("");
+      }).join("") +
+      `<button type="button" class="btn btn-leve orc-mais so-celular" data-orcmais="1">${$("orcamento-lista").classList.contains("todas") ? "▲ Mostrar só as categorias com gasto ou limite" : "▼ Mostrar todas as categorias (para definir limites)"}</button>`;
   }
+  $("orcamento-lista").addEventListener("click", (ev) => {
+    if (!ev.target.closest("[data-orcmais]")) return;
+    $("orcamento-lista").classList.toggle("todas");
+    renderOrcamento();
+  });
   $("orcamento-lista").addEventListener("change", async (ev) => {
     if (!ev.target.classList.contains("orc-input")) return;
     const id = ev.target.closest(".orc-item").dataset.id;
@@ -500,10 +506,17 @@
     const visiveis = itens.filter((i) => !E.alertasFechados.has(i.k));
     const box = $("alertas");
     box.classList.toggle("oculto", !visiveis.length);
-    box.innerHTML = visiveis.map((i) => `<div class="alerta-item ${i.tipo}" data-k="${esc(i.k)}"><span>${i.txt}</span><button class="alerta-x" title="Dispensar">✕</button></div>`).join("");
+    // no celular mostra só o mais importante + botão para ver os outros
+    const ordem = { perigo: 0, alerta: 1, info: 2 };
+    visiveis.sort((a, b) => ordem[a.tipo] - ordem[b.tipo]);
+    const cel = document.documentElement.classList.contains("cel");
+    const mostrar = cel && !E.alertasExpandidos ? visiveis.slice(0, 1) : visiveis;
+    box.innerHTML = mostrar.map((i) => `<div class="alerta-item ${i.tipo}" data-k="${esc(i.k)}"><span>${i.txt}</span><button class="alerta-x" title="Dispensar">✕</button></div>`).join("") +
+      (cel && visiveis.length > 1 ? `<button class="alerta-mais" data-alerta="mais">${E.alertasExpandidos ? "▲ esconder avisos" : `🔔 ver mais ${visiveis.length - 1} aviso(s)`}</button>` : "");
   }
   $("alertas").addEventListener("click", (ev) => {
     if (ev.target.closest("[data-alerta=backup]")) { baixarBackup(); return; }
+    if (ev.target.closest("[data-alerta=mais]")) { E.alertasExpandidos = !E.alertasExpandidos; renderAlertas(); return; }
     const x = ev.target.closest(".alerta-x");
     if (!x) return;
     E.alertasFechados.add(x.closest(".alerta-item").dataset.k);
@@ -1177,6 +1190,66 @@
     renderAbaAtual();
     if (E.selecao) atualizarBarraLote();
   });
+  // ============================================================
+  //  MODO CELULAR: barra inferior, menu, mês em português, filtros recolhíveis
+  // ============================================================
+  const ehCel = () => document.documentElement.classList.contains("cel");
+  function atualizarRotuloMes() {
+    const m = E.mes;
+    $("mes-rotulo").textContent = `${MESES[+m.slice(5) - 1]} ${m.slice(0, 4)}`;
+  }
+  $("mes-rotulo").addEventListener("click", () => {
+    const inp = $("mes-atual");
+    try { if (inp.showPicker) { inp.showPicker(); return; } } catch (e) {}
+    inp.focus(); inp.click();
+  });
+  document.querySelectorAll("[data-nav]").forEach((b) => b.addEventListener("click", () => {
+    const alvo = b.dataset.nav;
+    if (alvo === "mais") { abrirMenuCel(); return; }
+    const aba = document.querySelector(`.aba[data-aba="${alvo}"]`);
+    if (aba) aba.click();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }));
+  function marcarNav(aba) {
+    const mapa = { relatorios: "mais", categorias: "mais" };
+    const alvo = mapa[aba] || aba;
+    document.querySelectorAll("[data-nav]").forEach((x) => x.classList.toggle("ativo", x.dataset.nav === alvo));
+  }
+  function abrirMenuCel() {
+    $("menu-cel-nome").textContent = $("usuario-nome").textContent || "—";
+    $("menu-cel").classList.remove("oculto");
+  }
+  $("btn-menu-cel").addEventListener("click", abrirMenuCel);
+  $("menu-cel").addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-menu]");
+    if (!b && ev.target.closest(".menu-cel-caixa")) return;
+    $("menu-cel").classList.add("oculto");
+    if (!b) return;
+    const acao = b.dataset.menu;
+    if (acao === "tema") alternarTema();
+    if (acao === "backup") baixarBackup();
+    if (acao === "senha") $("btn-senha").click();
+    if (acao === "sair") $("btn-sair").click();
+    if (acao === "relatorios" || acao === "categorias") { document.querySelector(`.aba[data-aba="${acao}"]`).click(); window.scrollTo({ top: 0 }); }
+  });
+  $("btn-filtros-cel").addEventListener("click", () => {
+    document.querySelector("#aba-despesas .filtros").classList.toggle("aberto");
+  });
+  function contarFiltros() {
+    const n = ["f-busca", "f-categoria", "f-cartao", "f-status"].filter((id) => $(id).value).length;
+    $("filtros-ativos").textContent = n ? `(${n} ativo${n > 1 ? "s" : ""})` : "";
+  }
+  ["f-busca", "f-categoria", "f-cartao", "f-status"].forEach((id) => $(id).addEventListener("input", contarFiltros));
+  HOOKS.render.push((motivo) => {
+    if (motivo === "lote") return;
+    atualizarRotuloMes();
+    $("nav-cel").classList.remove("oculto");
+    contarFiltros();
+  });
+  HOOKS.aba.push((aba) => { marcarNav(aba); document.documentElement.dataset.aba = aba; });
+  document.documentElement.dataset.aba = "resumo";
+  window.addEventListener("resize", () => { clearTimeout(E._rs); E._rs = setTimeout(() => renderAlertas(), 200); });
+
   // atalho do ícone do celular: "Nova despesa"
   let atalhoFeito = false;
   HOOKS.render.push(() => {

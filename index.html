@@ -11,7 +11,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Gastos MB" />
-  <script>try { if (localStorage.getItem("cg_tema") === "escuro") document.documentElement.dataset.tema = "escuro"; } catch (e) {}</script>
+  <script>try { if (localStorage.getItem("cg_tema") === "escuro") document.documentElement.dataset.tema = "escuro"; } catch (e) {}
+    (function () { // identifica celular x computador antes de desenhar a tela
+      var cel = function () { return window.innerWidth <= 820 || (window.matchMedia && matchMedia("(pointer: coarse)").matches && window.innerWidth < 1024); };
+      var aplicar = function () { document.documentElement.classList.toggle("cel", cel()); };
+      aplicar(); window.addEventListener("resize", aplicar); window.addEventListener("orientationchange", aplicar);
+    })();</script>
   <link rel="stylesheet" href="css/style.css" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -45,6 +50,7 @@
       <div class="marca"><img src="img/logo.svg" alt="" class="logo-topo" /> <span>Controle de Gastos</span></div>
       <div class="mes-nav">
         <button id="mes-ant" class="btn-icone" title="Mês anterior">‹</button>
+        <button id="mes-rotulo" class="mes-rotulo" type="button" title="Escolher mês">—</button>
         <input id="mes-atual" type="month" />
         <button id="mes-prox" class="btn-icone" title="Próximo mês">›</button>
       </div>
@@ -53,8 +59,22 @@
         <button id="btn-tema" class="btn btn-leve" title="Modo claro / escuro">🌙</button>
         <button id="btn-senha" class="btn btn-leve" title="Trocar senha">🔑</button>
         <button id="btn-sair" class="btn btn-leve">Sair</button>
+        <button id="btn-menu-cel" class="btn btn-leve so-celular" title="Menu">☰</button>
       </div>
     </header>
+
+    <!-- menu do celular -->
+    <div id="menu-cel" class="menu-cel oculto">
+      <div class="menu-cel-caixa">
+        <div class="menu-cel-user">👤 <span id="menu-cel-nome">—</span></div>
+        <button data-menu="tema">🌙 Modo claro / escuro</button>
+        <button data-menu="relatorios">📑 Relatórios e exportar</button>
+        <button data-menu="categorias">⚙️ Cadastros (cartões e categorias)</button>
+        <button data-menu="backup">💾 Baixar backup</button>
+        <button data-menu="senha">🔑 Trocar senha</button>
+        <button data-menu="sair" class="perigo">🚪 Sair</button>
+      </div>
+    </div>
 
     <div id="aviso-local" class="aviso oculto">
       ⚠️ <b>Modo local:</b> os dados ficam salvos só neste navegador. Para usar on-line (celular e computador), preencha o Supabase em <code>js/config.js</code>.
@@ -99,6 +119,7 @@
           <button type="button" class="seg ativo" data-periodo="mes">📅 Mês selecionado</button>
           <button type="button" class="seg" data-periodo="geral">🗂️ Geral (todos os meses)</button>
         </div>
+        <button type="button" id="btn-filtros-cel" class="btn btn-leve so-celular btn-filtros-cel">🔎 Filtros <span id="filtros-ativos"></span></button>
         <div class="filtros">
           <input id="f-busca" type="search" placeholder="Buscar descrição..." />
           <select id="f-categoria"><option value="">Todas as categorias</option></select>
@@ -573,6 +594,14 @@
       </div>
     </form>
   </div>
+
+  <nav id="nav-cel" class="nav-cel so-celular oculto">
+    <button data-nav="resumo" class="ativo"><span>📊</span>Início</button>
+    <button data-nav="despesas"><span>📋</span>Despesas</button>
+    <button data-nav="receitas"><span>💵</span>Receitas</button>
+    <button data-nav="planejamento"><span>🎯</span>Planejar</button>
+    <button data-nav="mais"><span>☰</span>Mais</button>
+  </nav>
 
   <button id="fab-nova" class="fab oculto" title="Nova despesa">+</button>
   <div id="toast" class="toast"><span id="toast-msg"></span><button id="toast-acao" class="toast-acao oculto"></button></div>
