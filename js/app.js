@@ -547,6 +547,19 @@
       .sort((a, b) => (a.pago - b.pago) || a.vencimento.localeCompare(b.vencimento) || a.descricao.localeCompare(b.descricao));
   }
 
+  // valor total da compra parcelada (só visualização)
+  function totalCompra(d) {
+    if (!(d.total_parcelas > 1)) return Number(d.valor);
+    if (d.grupo_parcela) {
+      const g = (E.todas || []).filter((x) => x.grupo_parcela === d.grupo_parcela);
+      if (g.length === d.total_parcelas) return g.reduce((s, x) => s + Number(x.valor), 0);
+    }
+    return Number(d.valor) * d.total_parcelas;
+  }
+  const htmlValorParcela = (d) => d.total_parcelas > 1
+    ? `${fmt(d.valor)}<small class="total-compra">parcela · total ${fmt(totalCompra(d))}</small>`
+    : fmt(d.valor);
+
   function linhaDespesa(d) {
     const c = catPorId(d.categoria_id);
     const st = statusDe(d);
@@ -561,7 +574,7 @@
       <td class="td-desc"><div class="desc">${esc(d.descricao)}${parc}${fixa}${comp}${obs}</div></td>
       <td class="td-cat"><span class="tag-cat" style="--cor:${c.cor}">${c.icone || ""} ${esc(c.nome)}</span></td>
       <td class="td-forma">${d.cartao_id && cartaoPorId(d.cartao_id) ? `<span class="tag-cat" style="--cor:${cartaoPorId(d.cartao_id).cor}">💳 ${esc(cartaoPorId(d.cartao_id).nome)}</span>` : esc(d.forma_pagamento || "—")}</td>
-      <td class="td-valor dir">${fmt(d.valor)}</td>
+      <td class="td-valor dir">${htmlValorParcela(d)}</td>
       <td class="td-status"><span class="status ${st.cls}">${st.txt}</span></td>
       <td class="c-acoes">
         <button class="acao" data-acao="editar" title="Editar">✏️</button>
@@ -1654,7 +1667,7 @@
     MESES, MESES_C, nomeMesAno, nomeMes, semAcento, ehCatCartao, catPorId, cartaoPorId, usoCartao, vencFatura, periodoFatura,
     toast, confirmar, abrirModal, fecharModal, desenhar, renderTudo, carregarMes, carregarCartoes, carregarCategorias, mudarMes,
     filtradas, gruposDaLista, renderLista, identificarCategoria, marcarHistoricoPago, statusDe, excluirComDesfazer, abrirDespesa,
-    somaPorCategoria, catDaChave, renderResumo
+    somaPorCategoria, catDaChave, renderResumo, totalCompra, htmlValorParcela
   };
 
   // espera os módulos extras (js/modulos.js) se registrarem antes de iniciar

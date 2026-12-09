@@ -822,8 +822,8 @@
         <td class="e-hide">${d.data_compra ? dataBR(d.data_compra) : "—"}</td>
         <td><div class="desc">${esc(d.descricao)}${d.total_parcelas > 1 ? ` <span class="chip">${d.parcela}/${d.total_parcelas}</span>` : ""}<small class="so-cel">${d.data_compra ? "compra " + dataBR(d.data_compra) : ""}</small></div></td>
         <td class="e-hide"><span class="tag-cat" style="--cor:${cat.cor}">${cat.icone || ""} ${esc(cat.nome)}</span></td>
-        <td class="e-hide">${d.total_parcelas > 1 ? `Parcela ${d.parcela} de ${d.total_parcelas}` : "À vista"}</td>
-        <td class="dir"><b>${fmt(d.valor)}</b></td>
+        <td class="e-hide">${d.total_parcelas > 1 ? `Parcela ${d.parcela} de ${d.total_parcelas}<small class="total-compra">compra total ${fmt(C.totalCompra(d))}</small>` : "À vista"}</td>
+        <td class="dir"><b>${fmt(d.valor)}</b>${d.total_parcelas > 1 ? `<small class="total-compra so-cel">total ${fmt(C.totalCompra(d))}</small>` : ""}</td>
         <td class="e-hide"><span class="status ${C.statusDe(d).cls}">${C.statusDe(d).txt}</span></td>
       </tr>`;
     };
@@ -909,7 +909,8 @@
       "Fatura (mês)": `${MESES[+d.vencimento.slice(5, 7) - 1]}/${d.vencimento.slice(0, 4)}`, "Vencimento": dataBR(d.vencimento),
       "Data da compra": d.data_compra ? dataBR(d.data_compra) : "", "Descrição": d.descricao,
       "Tipo": d.total_parcelas > 1 ? `Parcela ${d.parcela}/${d.total_parcelas}` : "À vista",
-      "Categoria": catPorId(d.categoria_id).nome, "Valor": Number(d.valor), "Situação": d.pago ? "Pago" : "A pagar" }));
+      "Categoria": catPorId(d.categoria_id).nome, "Valor": Number(d.valor),
+      "Total da compra": d.total_parcelas > 1 ? +C.totalCompra(d).toFixed(2) : Number(d.valor), "Situação": d.pago ? "Pago" : "A pagar" }));
     const meses = [...new Set(itensExtrato().map((d) => ym(d.vencimento)))].sort();
     const resumo = meses.map((m) => { const it = itensExtrato().filter((d) => ym(d.vencimento) === m); return { "Fatura (mês)": `${MESES[+m.slice(5) - 1]}/${m.slice(0, 4)}`, "À vista": soma(it.filter((d) => !(d.total_parcelas > 1))), "Parcelas": soma(it.filter((d) => d.total_parcelas > 1)), "Total": soma(it), "Pago": soma(it.filter((d) => d.pago)), "A pagar": soma(it.filter((d) => !d.pago)) }; });
     const wb = XLSX.utils.book_new();
@@ -983,7 +984,8 @@
         "Tipo": g.cartao ? (d.total_parcelas > 1 ? "Parcelada" : "À vista") : (d.fixa ? "Fixa" : "Conta"),
         "Vencimento": dataBR(d.vencimento), "Data da compra": d.data_compra ? dataBR(d.data_compra) : "",
         "Descrição": d.descricao, "Parcela": d.total_parcelas > 1 ? `${d.parcela}/${d.total_parcelas}` : "",
-        "Categoria": catPorId(d.categoria_id).nome, "Valor": Number(d.valor), "Situação": d.pago ? "Pago" : C.statusDe(d).txt
+        "Categoria": catPorId(d.categoria_id).nome, "Valor": Number(d.valor),
+        "Total da compra": d.total_parcelas > 1 ? +C.totalCompra(d).toFixed(2) : Number(d.valor), "Situação": d.pago ? "Pago" : C.statusDe(d).txt
       })));
     });
     return out;
@@ -1038,7 +1040,7 @@
     doc.setFontSize(12); doc.text(titulo, 12, startY);
     doc.autoTable({
       startY: startY + 3, head: [["Vencimento", "Compra", "Descrição", "Parcela", "Categoria", "Tipo", "Situação", "Valor"]],
-      body: linhas.map((r) => [r["Vencimento"], r["Data da compra"], r["Descrição"], r["Parcela"], r["Categoria"], r["Tipo"], r["Situação"], fmt(r["Valor"])]),
+      body: linhas.map((r) => [r["Vencimento"], r["Data da compra"], r["Descrição"], r["Parcela"] ? `${r["Parcela"]} (total ${fmt(r["Total da compra"])})` : "", r["Categoria"], r["Tipo"], r["Situação"], fmt(r["Valor"])]),
       foot: [["", "", "", "", "", "", "Total", fmt(soma(linhas, "Valor"))]],
       styles: { fontSize: 8.5 }, headStyles: { fillColor: cor }, footStyles: { fillColor: [230, 244, 238], textColor: 20, fontStyle: "bold" },
       columnStyles: { 7: { halign: "right" } }, margin: { left: 12, right: 12 }
